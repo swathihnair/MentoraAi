@@ -1,0 +1,13 @@
+from typing import Any
+from sqlalchemy.ext.declarative import declared_attr
+from sqlalchemy.orm import declarative_base
+
+Base = declarative_base()
+
+
+class BaseModel(Base):
+    __abstract__ = True
+    
+    @declared_attr
+    def __tablename__(cls) -> str:
+        return cls.__name__.lower()
