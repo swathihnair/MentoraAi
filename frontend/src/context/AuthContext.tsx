@@ -69,6 +69,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       leetcode_username: profileData?.leetcodeUsername
     })
     localStorage.setItem('token', response.access_token)
+    localStorage.setItem('user', JSON.stringify(response.user))
     api.setAuthToken(response.access_token)
     codingApi.setAuthToken(response.access_token)
     setUser(response.user)
@@ -76,12 +77,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const signIn = async (email: string, password: string) => {
-    const response = await api.signIn({ email, password })
-    localStorage.setItem('token', response.access_token)
-    api.setAuthToken(response.access_token)
-    codingApi.setAuthToken(response.access_token)
-    setUser(response.user)
-    navigate('/dashboard')
+    try {
+      console.log('AuthContext.signIn: Calling API...')
+      const response = await api.signIn({ email, password })
+      console.log('AuthContext.signIn: API response received:', response)
+      
+      localStorage.setItem('token', response.access_token)
+      localStorage.setItem('user', JSON.stringify(response.user))
+      console.log('AuthContext.signIn: Token and user stored')
+      
+      api.setAuthToken(response.access_token)
+      codingApi.setAuthToken(response.access_token)
+      console.log('AuthContext.signIn: Auth headers set')
+      
+      setUser(response.user)
+      console.log('AuthContext.signIn: User set:', response.user)
+      
+      // Small delay to ensure state update before navigation
+      await new Promise(resolve => setTimeout(resolve, 100))
+      console.log('AuthContext.signIn: Navigating...')
+      navigate('/dashboard')
+    } catch (error) {
+      console.error('AuthContext.signIn: Error:', error)
+      throw error
+    }
   }
 
   const signOut = () => {

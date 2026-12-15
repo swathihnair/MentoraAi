@@ -112,13 +112,20 @@ export default function CodingWorkspace() {
   const loadRoadmap = async () => {
     try {
       setLoading(true)
+      setError('')
+      console.log('Loading roadmap...')
       const roadmapData = await codingApi.getRoadmap()
+      console.log('Roadmap data received:', roadmapData)
       setRoadmap(roadmapData)
       
       // Note: roadmap progress is part of roadmap data structure
-      await codingApi.getRoadmapProgress()
+      const progressData = await codingApi.getRoadmapProgress()
+      console.log('Roadmap progress:', progressData)
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'No active roadmap. Generate one first!')
+      console.error('Error loading roadmap:', err)
+      const errorMsg = err.response?.data?.detail || 'No active roadmap. Generate one first!'
+      setError(errorMsg)
+      setRoadmap(null)
     } finally {
       setLoading(false)
     }

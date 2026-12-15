@@ -119,6 +119,31 @@ class CodingApiService {
     }
   }
 
+  async getProfileAnalysis() {
+    // Groq AI-powered profile analysis
+    const response = await axios.get(`${API_URL}/api/v1/leetcode/profile-analysis`, {
+      headers: this.getAuthHeaders()
+    })
+    return response.data
+  }
+
+  async getStudyPlan(days: number = 60) {
+    // Groq AI-powered personalized study plan
+    const response = await axios.get(`${API_URL}/api/v1/leetcode/study-plan`, {
+      params: { days },
+      headers: this.getAuthHeaders()
+    })
+    return response.data
+  }
+
+  async getStrengthsWeaknesses() {
+    // Groq AI analysis of strengths and weaknesses
+    const response = await axios.get(`${API_URL}/api/v1/leetcode/strengths-weaknesses`, {
+      headers: this.getAuthHeaders()
+    })
+    return response.data
+  }
+
   async getInterviewPrepPlan() {
     const response = await axios.get(`${API_URL}/api/v1/leetcode/interview-prep`, {
       headers: this.getAuthHeaders()

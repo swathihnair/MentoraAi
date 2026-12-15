@@ -16,21 +16,15 @@ export default function SignIn() {
     setLoading(true)
 
     try {
-      // For development: Skip API call and go directly to dashboard
-      // Store dummy auth data
-      localStorage.setItem('token', 'dev-token-' + Date.now())
-      localStorage.setItem('user', JSON.stringify({
-        id: '1ce86b50-8b7e-4b87-9125-593834dd00ed',
-        email: email,
-        full_name: 'User',
-        is_active: true
-      }))
-      
-      // Navigate to dashboard
-      window.location.href = '/dashboard'
+      console.log('Starting sign in with:', email)
+      await signIn(email, password)
+      console.log('Sign in successful, navigating to dashboard')
+      // AuthContext already handles navigation via navigate('/dashboard')
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to sign in')
-    } finally {
+      console.error('Sign in error:', err)
+      const errorMsg = err?.response?.data?.detail || err?.message || 'Failed to sign in'
+      console.error('Error message:', errorMsg)
+      setError(errorMsg)
       setLoading(false)
     }
   }

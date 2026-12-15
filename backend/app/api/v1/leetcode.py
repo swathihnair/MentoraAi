@@ -721,11 +721,304 @@ async def get_interview_prep_plan(
         )
 
 
-# ============================================================================
-# Helper function (would be imported from auth)
-# ============================================================================
+@router.get("/profile-analysis")
+async def get_profile_analysis(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get AI-powered analysis of LeetCode profile using Groq
+    Returns analysis based on connected LeetCode account
+    """
+    try:
+        logger.info(f"Getting profile analysis for user: {current_user}")
+        
+        if not current_user:
+            logger.error("User validation failed: current_user is None")
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="User not authenticated"
+            )
+        
+        # Get LeetCode profile from student profile
+        profile = db.query(StudentProfile).filter(
+            StudentProfile.user_id == current_user.id
+        ).first()
+        
+        if not profile or not profile.leetcode_username:
+            logger.info(f"No connected LeetCode for user {current_user.id}")
+            # Return demo analysis if no LeetCode connected
+            demo_profile = {
+                "username": "demo_user",
+                "total_solved": 150,
+                "easy_solved": 60,
+                "medium_solved": 70,
+                "hard_solved": 20,
+                "acceptance_rate": 42.5,
+            }
+            return {
+                "status": "success",
+                "username": "demo_user",
+                "analysis": {
+                    "skill_level": "Advanced",
+                    "skill_score": 75,
+                    "strengths": ["Problem Solving", "Algorithm Design"],
+                    "weak_areas": [{"topic": "Dynamic Programming", "severity": "Medium"}],
+                    "next_career_level": "Senior Software Engineer",
+                    "estimated_days_to_goal": 60,
+                    "total_problems_to_solve": 200,
+                    "daily_problem_target": 3
+                },
+                "is_demo": True
+            }
+        
+        # Fetch real LeetCode profile data
+        logger.info(f"Fetching LeetCode profile for {profile.leetcode_username}")
+        profile_data = await LeetCodeService.get_user_profile(profile.leetcode_username)
+        
+        if not profile_data:
+            logger.error(f"LeetCode profile not found: {profile.leetcode_username}")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="LeetCode profile not found or is private"
+            )
+        
+        logger.info(f"Got LeetCode data: {profile.leetcode_username}")
+        
+        # Return analysis directly (use Groq if key available, otherwise use fallback)
+        try:
+            from app.services.groq_analysis_service import GroqAnalysisService
+            analysis = await GroqAnalysisService.analyze_profile(profile_data)
+        except Exception as groq_err:
+            logger.warning(f"Groq error: {groq_err}, using fallback")
+            # Fallback analysis
+            total = profile_data.get("total_solved", 0)
+            analysis = {
+                "skill_level": "Advanced" if total > 100 else "Intermediate" if total > 50 else "Beginner",
+                "skill_score": min(100, int(total / 1.5)),
+                "strengths": ["Problem Solving", "Algorithm Design"],
+                "weak_areas": [{"topic": "Dynamic Programming", "severity": "Medium", "reason": "Less practice"}],
+                "next_career_level": "Senior Software Engineer",
+                "estimated_days_to_goal": 60,
+                "total_problems_to_solve": 200,
+                "daily_problem_target": 3
+            }
+        
+        return {
+            "status": "success",
+            "username": profile.leetcode_username,
+            "profile_data": profile_data,
+            "analysis": analysis
+        }
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Profile analysis error: {str(e)}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to analyze profile: {str(e)}"
+        )
 
-def get_current_user() -> User:
-    """Get current authenticated user"""
-    # This would be implemented in auth module
-    pass
+
+@router.get("/profile-analysis-demo")
+async def get_profile_analysis_demo():
+    """
+    Public demo endpoint - returns analysis for demo LeetCode profile
+    NO AUTHENTICATION REQUIRED - For testing/demo purposes
+    """
+    try:
+        from app.services.groq_analysis_service import GroqAnalysisService
+        
+        logger.info("Getting DEMO profile analysis (public endpoint)")
+        
+        # Use demo profile data
+        demo_profile = {
+            "username": "demo_user",
+            "total_solved": 150,
+            "easy_solved": 60,
+            "medium_solved": 70,
+            "hard_solved": 20,
+            "acceptance_rate": 42.5,
+            "easy_beats": 65.3,
+            "medium_beats": 45.2,
+            "hard_beats": 28.1
+        }
+        
+        logger.info("Analyzing DEMO profile")
+        
+        # Get analysis from Groq
+        analysis = await GroqAnalysisService.analyze_profile(demo_profile)
+        
+        return {
+            "status": "success",
+            "username": "demo_user",
+            "profile_data": demo_profile,
+            "analysis": analysis,
+            "is_demo": True
+        }
+    
+    except Exception as e:
+        logger.error(f"Error in demo analysis: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to generate demo analysis: {str(e)}"
+        )
+
+
+@router.get("/study-plan")
+async def get_study_plan(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    days: int = 60
+):
+    """
+    Get personalized day-by-day study plan using Groq
+    
+    Returns:
+    - 4-phase learning plan
+    - Daily breakdown with:
+      - Topics to study
+      - Problems to solve
+      - Focus areas
+      - Expected time commitment
+    - Weekly milestones
+    - Problems to avoid (already completed)
+    
+    Args:
+        current_user: Authenticated user
+        db: Database session
+        days: Number of days for the plan (default: 60)
+        
+    Returns:
+        Detailed day-by-day study plan from Groq AI
+    """
+    try:
+        from app.services.groq_analysis_service import GroqAnalysisService
+        
+        # Get student profile
+        profile = db.query(StudentProfile).filter(
+            StudentProfile.user_id == current_user.id
+        ).first()
+        
+        if not profile or not profile.leetcode_username:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No connected LeetCode account"
+            )
+        
+        # Fetch LeetCode profile
+        profile_data = await LeetCodeService.get_user_profile(profile.leetcode_username)
+        
+        if not profile_data:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="LeetCode profile not found"
+            )
+        
+        # Get dream role if available
+        dream_role = profile.dream_role or "Software Engineer"
+        
+        logger.info(f"Generating {days}-day study plan for user {current_user.id} targeting {dream_role}")
+        
+        # Generate study plan from Groq
+        study_plan = await GroqAnalysisService.generate_study_plan(
+            profile_data,
+            dream_role,
+            days_available=days
+        )
+        
+        return {
+            "status": "success",
+            "username": profile.leetcode_username,
+            "dream_role": dream_role,
+            "days": days,
+            "study_plan": study_plan
+        }
+    
+    except HTTPException:
+        raise
+    except LeetCodeAPIError as e:
+        logger.warning(f"LeetCode API error: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
+    except Exception as e:
+        logger.error(f"Error generating study plan: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to generate study plan: {str(e)}"
+        )
+
+
+@router.get("/strengths-weaknesses")
+async def get_strengths_weaknesses(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get detailed strengths and weaknesses analysis using Groq
+    
+    Returns:
+    - Key strengths
+    - Key weaknesses
+    - Coding patterns identified
+    - Improvement areas with priority
+    - Quick wins to focus on
+    
+    Args:
+        current_user: Authenticated user
+        db: Database session
+        
+    Returns:
+        Detailed strengths/weaknesses analysis
+    """
+    try:
+        from app.services.groq_analysis_service import GroqAnalysisService
+        
+        profile = db.query(StudentProfile).filter(
+            StudentProfile.user_id == current_user.id
+        ).first()
+        
+        if not profile or not profile.leetcode_username:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No connected LeetCode account"
+            )
+        
+        profile_data = await LeetCodeService.get_user_profile(profile.leetcode_username)
+        
+        if not profile_data:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="LeetCode profile not found"
+            )
+        
+        logger.info(f"Analyzing strengths/weaknesses for user {current_user.id}")
+        
+        analysis = await GroqAnalysisService.analyze_strengths_weaknesses(profile_data)
+        
+        return {
+            "status": "success",
+            "username": profile.leetcode_username,
+            "analysis": analysis
+        }
+    
+    except HTTPException:
+        raise
+    except LeetCodeAPIError as e:
+        logger.warning(f"LeetCode API error: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
+    except Exception as e:
+        logger.error(f"Error analyzing: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to analyze: {str(e)}"
+        )
+
+
+

@@ -209,6 +209,20 @@ class RoadmapPhaseResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class RoadmapPhaseResponse(BaseModel):
+    id: UUID
+    phase_number: int
+    title: str
+    description: Optional[str]
+    duration_days: Optional[int]
+    weekly_hours: Optional[float]
+    topics: List[str]
+    target_problems: Optional[int]
+    difficulty_range: Optional[str]
+    
+    model_config = {"from_attributes": True}
+
+
 class CodingRoadmapResponse(BaseModel):
     id: UUID
     title: str
@@ -224,6 +238,7 @@ class CodingRoadmapResponse(BaseModel):
     target_topics: List[str]
     ai_reasoning: Optional[str]
     created_at: datetime
+    phases: List[RoadmapPhaseResponse] = []
     
     model_config = {"from_attributes": True}
 

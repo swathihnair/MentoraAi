@@ -283,6 +283,9 @@ class CodingRoadmap(Base):
     
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    phases = relationship("RoadmapPhase", back_populates="roadmap", lazy="joined")
 
 
 class RoadmapPhase(Base):
@@ -304,6 +307,9 @@ class RoadmapPhase(Base):
     difficulty_range = Column(String)  # 'Easy', 'Easy-Medium', 'Medium', etc.
     
     created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    roadmap = relationship("CodingRoadmap", back_populates="phases")
 
 
 class RoadmapProgress(Base):
