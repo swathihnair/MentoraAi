@@ -23,7 +23,14 @@ class ApiService {
   }
 
   // Auth
-  async signUp(data: { email: string; full_name: string; password: string }) {
+  async signUp(data: { 
+    email: string
+    full_name: string
+    password: string
+    student_id?: string
+    dream_role?: string
+    leetcode_username?: string
+  }) {
     const response = await this.client.post('/auth/signup', data)
     return response.data
   }
@@ -51,6 +58,11 @@ class ApiService {
 
   async completeOnboarding() {
     const response = await this.client.post('/profile/onboarding/complete')
+    return response.data
+  }
+
+  async generateRoadmap() {
+    const response = await this.client.post('/profile/generate-roadmap')
     return response.data
   }
 }

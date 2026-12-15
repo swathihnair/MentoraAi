@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import Landing from './pages/Landing'
-import SignUp from './pages/SignUp'
+import SignUpEnhanced from './pages/SignUpEnhanced'
 import SignIn from './pages/SignIn'
 import Onboarding from './pages/Onboarding'
 import Dashboard from './pages/Dashboard'
@@ -33,7 +33,7 @@ function App() {
     <Routes>
       {/* Public routes */}
       <Route path="/" element={!user ? <Landing /> : <Navigate to="/dashboard" />} />
-      <Route path="/signup" element={!user ? <SignUp /> : <Navigate to="/dashboard" />} />
+      <Route path="/signup" element={!user ? <SignUpEnhanced /> : <Navigate to="/dashboard" />} />
       <Route path="/signin" element={!user ? <SignIn /> : <Navigate to="/dashboard" />} />
       
       {/* Protected routes */}

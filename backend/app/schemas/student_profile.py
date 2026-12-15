@@ -5,6 +5,8 @@ from typing import Optional, List
 
 
 class StudentProfileBase(BaseModel):
+    dream_role: Optional[str] = "software-engineer"
+    leetcode_username: Optional[str] = None
     college_name: Optional[str] = None
     degree: Optional[str] = None
     branch: Optional[str] = None
@@ -30,6 +32,8 @@ class StudentProfileUpdate(StudentProfileBase):
 class StudentProfileResponse(StudentProfileBase):
     id: UUID
     user_id: UUID
+    dream_role: str
+    leetcode_username: Optional[str]
     study_streak: int
     last_study_date: Optional[datetime]
     total_study_hours: int

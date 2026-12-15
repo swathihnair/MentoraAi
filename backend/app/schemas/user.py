@@ -11,6 +11,9 @@ class UserBase(BaseModel):
 
 class UserCreate(UserBase):
     password: str
+    student_id: Optional[str] = None  # Student ID/Roll number
+    dream_role: Optional[str] = "software-engineer"
+    leetcode_username: Optional[str] = None
 
 
 class UserLogin(BaseModel):

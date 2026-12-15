@@ -25,4 +25,4 @@ class Notification(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     
     # Relationships
-    user = relationship("User", back_populates="notifications")
+    # user = relationship("User", back_populates="notifications")

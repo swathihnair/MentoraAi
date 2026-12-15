@@ -71,7 +71,14 @@ async def get_current_user(
             detail="Could not validate credentials"
         )
     
-    user = db.query(User).filter(User.id == user_id).first()
+    # Try to convert string to UUID if needed
+    from uuid import UUID
+    try:
+        user_uuid = UUID(user_id) if isinstance(user_id, str) else user_id
+    except:
+        user_uuid = user_id
+    
+    user = db.query(User).filter(User.id == user_uuid).first()
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

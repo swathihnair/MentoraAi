@@ -1,5 +1,8 @@
 @echo off
 echo Starting Mentora AI Backend...
-cd backend
-call venv\Scripts\activate
-python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+echo.
+echo This will start the backend on http://localhost:8000
+echo.
+python run-backend.py
+echo.
+pause

@@ -42,6 +42,14 @@ class Settings(BaseSettings):
     SUPABASE_KEY: str = ""
     GITHUB_API_TOKEN: str = ""
     
+    # GitHub OAuth
+    GITHUB_CLIENT_ID: str = ""
+    GITHUB_CLIENT_SECRET: str = ""
+    GITHUB_REDIRECT_URI: str = "http://localhost:8000/api/v1/coding/github/callback"
+    
+    # Frontend URL
+    FRONTEND_URL: str = "http://localhost:5173"
+    
     model_config = {
         "env_file": ".env",
         "case_sensitive": True,

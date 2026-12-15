@@ -30,7 +30,7 @@ class LearningResource(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
     # Relationships
-    user = relationship("User", back_populates="resources")
+    # user = relationship("User", back_populates="resources")
     chunks = relationship("DocumentChunk", back_populates="resource", cascade="all, delete-orphan")
 
 
@@ -44,7 +44,7 @@ class DocumentChunk(Base):
     content = Column(Text, nullable=False)
     # embedding = Column(Vector(1536))  # Removed for SQLite compatibility
     
-    metadata = Column(Text)  # page number, section, etc.
+    extra_metadata = Column(Text)  # page number, section, etc.
     
     created_at = Column(DateTime, default=datetime.utcnow)
     

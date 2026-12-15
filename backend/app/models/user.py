@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 from sqlalchemy import Column, String, Boolean, DateTime
 from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import relationship
 
 from app.db.base_class import Base
 
@@ -13,7 +14,12 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
     full_name = Column(String, nullable=False)
+    student_id = Column(String, unique=True, nullable=True)  # Student ID/Roll number
     is_active = Column(Boolean, default=True)
     is_verified = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    # resources = relationship("LearningResource", back_populates="user", cascade="all, delete-orphan", foreign_keys="LearningResource.user_id")
+    # conversations = relationship("TutorConversation", back_populates="user", cascade="all, delete-orphan", foreign_keys="TutorConversation.user_id")

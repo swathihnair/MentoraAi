@@ -20,12 +20,12 @@ class LearningEvent(Base):
     performance_score = Column(Float)  # 0.0 to 1.0
     time_spent_seconds = Column(Integer)
     
-    metadata = Column(JSON, default=dict)
+    event_metadata = Column(JSON, default=dict)
     
     created_at = Column(DateTime, default=datetime.utcnow)
     
     # Relationships
-    user = relationship("User", back_populates="learning_events")
+    # user = relationship("User", back_populates="learning_events")
 
 
 class TopicMastery(Base):

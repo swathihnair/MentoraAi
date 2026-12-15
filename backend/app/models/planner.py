@@ -26,7 +26,7 @@ class StudyPlan(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
     # Relationships
-    user = relationship("User", back_populates="study_plans")
+    # user = relationship("User", back_populates="study_plans")
     sessions = relationship("StudySession", back_populates="study_plan", cascade="all, delete-orphan")
 
 

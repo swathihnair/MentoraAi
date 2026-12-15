@@ -12,6 +12,10 @@ class StudentProfile(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), unique=True, nullable=False)
     
+    # Career Information
+    dream_role = Column(String, default="software-engineer")  # Career goal
+    leetcode_username = Column(String)  # Connected LeetCode account
+    
     # Academic Info
     college_name = Column(String)
     degree = Column(String)  # B.Tech, B.Sc, etc.

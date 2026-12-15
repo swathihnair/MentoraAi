@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '@/services/api'
+import codingApi from '@/services/codingApi'
 
 interface User {
   id: string
@@ -14,7 +15,7 @@ interface User {
 interface AuthContextType {
   user: User | null
   loading: boolean
-  signUp: (email: string, fullName: string, password: string) => Promise<void>
+  signUp: (email: string, fullName: string, password: string, profileData?: { studentId?: string; dreamRole?: string; leetcodeUsername?: string }) => Promise<void>
   signIn: (email: string, password: string) => Promise<void>
   signOut: () => void
   refreshUser: () => Promise<void>
@@ -36,6 +37,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const user = JSON.parse(userStr)
         setUser(user)
         api.setAuthToken(token)
+        codingApi.setAuthToken(token)
       } catch (error) {
         console.error('Failed to parse user:', error)
         localStorage.removeItem('token')
@@ -57,18 +59,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const signUp = async (email: string, fullName: string, password: string) => {
-    const response = await api.signUp({ email, full_name: fullName, password })
+  const signUp = async (email: string, fullName: string, password: string, profileData?: { studentId?: string; dreamRole?: string; leetcodeUsername?: string }) => {
+    const response = await api.signUp({ 
+      email, 
+      full_name: fullName, 
+      password,
+      student_id: profileData?.studentId,
+      dream_role: profileData?.dreamRole,
+      leetcode_username: profileData?.leetcodeUsername
+    })
     localStorage.setItem('token', response.access_token)
     api.setAuthToken(response.access_token)
+    codingApi.setAuthToken(response.access_token)
     setUser(response.user)
-    navigate('/onboarding')
+    navigate('/dashboard')
   }
 
   const signIn = async (email: string, password: string) => {
     const response = await api.signIn({ email, password })
     localStorage.setItem('token', response.access_token)
     api.setAuthToken(response.access_token)
+    codingApi.setAuthToken(response.access_token)
     setUser(response.user)
     navigate('/dashboard')
   }
@@ -77,6 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem('token')
     localStorage.removeItem('user')
     api.setAuthToken(null)
+    codingApi.setAuthToken(null)
     setUser(null)
     navigate('/')
   }
