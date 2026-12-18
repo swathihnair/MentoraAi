@@ -14,3 +14,4 @@ from app.models.coding import CodingActivity, Skill
 from app.models.resume import Resume, ResumeAnalysis
 from app.models.career import Certificate, Interview, CareerRecommendation
 from app.models.notification import Notification
+from app.models.academic import SemesterGradeCard, SemesterCourseGrade

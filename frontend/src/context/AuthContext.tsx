@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '@/services/api'
 import codingApi from '@/services/codingApi'
+import academicApi from '@/services/academicApi'
 
 interface User {
   id: string
@@ -38,6 +39,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(user)
         api.setAuthToken(token)
         codingApi.setAuthToken(token)
+        academicApi.setAuthToken(token)
       } catch (error) {
         console.error('Failed to parse user:', error)
         localStorage.removeItem('token')
@@ -72,6 +74,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('user', JSON.stringify(response.user))
     api.setAuthToken(response.access_token)
     codingApi.setAuthToken(response.access_token)
+    academicApi.setAuthToken(response.access_token)
     setUser(response.user)
     navigate('/dashboard')
   }
@@ -88,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       
       api.setAuthToken(response.access_token)
       codingApi.setAuthToken(response.access_token)
+      academicApi.setAuthToken(response.access_token)
       console.log('AuthContext.signIn: Auth headers set')
       
       setUser(response.user)
@@ -108,6 +112,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem('user')
     api.setAuthToken(null)
     codingApi.setAuthToken(null)
+    academicApi.setAuthToken(null)
     setUser(null)
     navigate('/')
   }
