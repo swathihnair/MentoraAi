@@ -1,8 +1,8 @@
 import { Outlet, Link, useLocation } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
-import { 
+import {
   BookOpen, Home, GraduationCap, Calendar, Briefcase, Zap,
-  User, Settings, Bell, Search, Menu, X, LogOut, Code2
+  Settings, Bell, Menu, X, LogOut, Code2,
 } from 'lucide-react'
 import { useState } from 'react'
 
@@ -34,7 +34,6 @@ export default function Layout() {
             >
               {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
-            
             <Link to="/dashboard" className="flex items-center gap-2">
               <div className="w-10 h-10 bg-cobalt border-2 border-ink rounded-lg flex items-center justify-center">
                 <BookOpen className="text-paper" size={24} />
@@ -42,13 +41,11 @@ export default function Layout() {
               <span className="font-comic text-2xl hidden sm:inline">Mentora AI</span>
             </Link>
           </div>
-
           <div className="flex items-center gap-2">
             <button className="p-2 hover:bg-paper-dark rounded-lg relative">
               <Bell size={20} />
               <span className="absolute top-1 right-1 w-2 h-2 bg-tomato rounded-full"></span>
             </button>
-            
             <Link to="/profile" className="flex items-center gap-2 p-2 hover:bg-paper-dark rounded-lg">
               <div className="w-8 h-8 bg-mustard border-2 border-ink rounded-full flex items-center justify-center">
                 <span className="font-bold text-sm">{user?.full_name?.[0]}</span>
@@ -69,7 +66,6 @@ export default function Layout() {
           {navigation.map((item) => {
             const Icon = item.icon
             const isActive = location.pathname === item.path
-            
             return (
               <Link
                 key={item.path}
@@ -78,8 +74,8 @@ export default function Layout() {
                 className={`
                   flex items-center gap-3 px-4 py-3 rounded-lg border-2 border-ink
                   font-medium transition-all
-                  ${isActive 
-                    ? 'bg-cobalt text-white shadow-comic-sm' 
+                  ${isActive
+                    ? 'bg-cobalt text-white shadow-comic-sm'
                     : 'bg-paper hover:bg-paper-dark'
                   }
                 `}
@@ -89,9 +85,7 @@ export default function Layout() {
               </Link>
             )
           })}
-          
           <hr className="my-4 border-t-2 border-ink" />
-          
           <Link
             to="/settings"
             className="flex items-center gap-3 px-4 py-3 rounded-lg border-2 border-ink bg-paper hover:bg-paper-dark font-medium"
@@ -99,7 +93,6 @@ export default function Layout() {
             <Settings size={20} />
             <span>Settings</span>
           </Link>
-          
           <button
             onClick={signOut}
             className="w-full flex items-center gap-3 px-4 py-3 rounded-lg border-2 border-ink bg-paper hover:bg-tomato-light hover:text-white font-medium transition-colors"

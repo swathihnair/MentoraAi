@@ -8,15 +8,11 @@ class ApiService {
   constructor() {
     this.client = axios.create({
       baseURL: `${API_URL}/api/v1`,
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json' },
     })
     this.client.interceptors.request.use((config) => {
       const token = localStorage.getItem('token')
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`
-      }
+      if (token) config.headers.Authorization = `Bearer ${token}`
       return config
     })
   }
@@ -29,8 +25,8 @@ class ApiService {
     }
   }
 
-  // Auth
-  async signUp(data: { 
+  // ── Auth ──────────────────────────────────────────────────────────────────
+  async signUp(data: {
     email: string
     full_name: string
     password: string
@@ -43,29 +39,29 @@ class ApiService {
   }
 
   async signIn(data: { email: string; password: string }) {
-    const response = await this.client.post('/auth/signin', data)
-    return response.data
+    const r = await this.client.post('/auth/signin', data)
+    return r.data
   }
 
   async getCurrentUser() {
-    const response = await this.client.get('/auth/me')
-    return response.data
+    const r = await this.client.get('/auth/me')
+    return r.data
   }
 
-  // Profile
+  // ── Profile ───────────────────────────────────────────────────────────────
   async getProfile() {
-    const response = await this.client.get('/profile')
-    return response.data
+    const r = await this.client.get('/profile')
+    return r.data
   }
 
   async updateProfile(data: any) {
-    const response = await this.client.put('/profile', data)
-    return response.data
+    const r = await this.client.put('/profile', data)
+    return r.data
   }
 
   async completeOnboarding() {
-    const response = await this.client.post('/profile/onboarding/complete')
-    return response.data
+    const r = await this.client.post('/profile/onboarding/complete')
+    return r.data
   }
 
   async generateRoadmap() {
@@ -73,6 +69,7 @@ class ApiService {
     return response.data
   }
 
+  // ── LeetCode ──────────────────────────────────────────────────────────────
   async getLeetCodeProfile() {
     const response = await this.client.get('/leetcode/profile')
     return response.data
@@ -126,8 +123,56 @@ class ApiService {
     return response.data
   }
 
-  // ── Study Hub ────────────────────────────────────────────────────────────
+  // ── AI Tutor (Module 1) ───────────────────────────────────────────────────
+  async sendChat(data: {
+    message: string
+    conversation_id?: string | null
+    subject?: string | null
+    topic?: string | null
+  }) {
+    const r = await this.client.post('/tutor/chat', data)
+    return r.data
+  }
 
+  async listConversations() {
+    const r = await this.client.get('/tutor/conversations')
+    return r.data
+  }
+
+  async getConversation(id: string) {
+    const r = await this.client.get(`/tutor/conversations/${id}`)
+    return r.data
+  }
+
+  async createConversation(data: { title?: string; subject?: string; topic?: string }) {
+    const r = await this.client.post('/tutor/conversations', data)
+    return r.data
+  }
+
+  async updateConversation(id: string, data: { title?: string; subject?: string; topic?: string }) {
+    const r = await this.client.patch(`/tutor/conversations/${id}`, data)
+    return r.data
+  }
+
+  async deleteConversation(id: string) {
+    await this.client.delete(`/tutor/conversations/${id}`)
+  }
+
+  async messageFeedback(messageId: string, data: { was_helpful: boolean; feedback_text?: string }) {
+    const r = await this.client.post(`/tutor/messages/${messageId}/feedback`, data)
+    return r.data
+  }
+
+  async getLearningMemory() {
+    const r = await this.client.get('/tutor/memory')
+    return r.data
+  }
+
+  async dismissWeakTopic(topic: string) {
+    await this.client.delete(`/tutor/memory/weak-topics/${encodeURIComponent(topic)}`)
+  }
+
+  // ── Study Hub ─────────────────────────────────────────────────────────────
   async uploadResource(formData: FormData) {
     const response = await this.client.post('/study/resources/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },

@@ -14,16 +14,11 @@ export default function SignIn() {
     e.preventDefault()
     setError('')
     setLoading(true)
-
     try {
-      console.log('Starting sign in with:', email)
       await signIn(email, password)
-      console.log('Sign in successful, navigating to dashboard')
-      // AuthContext already handles navigation via navigate('/dashboard')
     } catch (err: any) {
       console.error('Sign in error:', err)
       const errorMsg = err?.response?.data?.detail || err?.message || 'Failed to sign in'
-      console.error('Error message:', errorMsg)
       setError(errorMsg)
       setLoading(false)
     }
@@ -50,7 +45,6 @@ export default function SignIn() {
                 <p className="text-tomato font-medium">{error}</p>
               </div>
             )}
-
             <div>
               <label className="block font-medium mb-2">Email</label>
               <input
@@ -62,7 +56,6 @@ export default function SignIn() {
                 required
               />
             </div>
-
             <div>
               <label className="block font-medium mb-2">Password</label>
               <input
@@ -74,16 +67,10 @@ export default function SignIn() {
                 required
               />
             </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full btn-comic"
-            >
+            <button type="submit" disabled={loading} className="w-full btn-comic">
               {loading ? 'Signing In...' : 'Sign In'}
             </button>
           </form>
-
           <p className="mt-6 text-center text-ink-light">
             Don't have an account?{' '}
             <Link to="/signup" className="text-cobalt font-medium hover:underline">

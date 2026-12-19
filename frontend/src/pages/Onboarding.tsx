@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '@/services/api'
-import { CheckCircle } from 'lucide-react'
+
 
 export default function Onboarding() {
   const navigate = useNavigate()

@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BookOpen, Calendar, Code, TrendingUp, Target, Flame } from 'lucide-react'
 
 export default function Dashboard() {
-  const [stats, setStats] = useState({
+  const [stats] = useState({
     study_streak: 0,
     total_study_hours: 0,
     upcoming_exams: 0,
