@@ -9,8 +9,8 @@ import AITutor from './pages/AITutor'
 import StudyHub from './pages/StudyHub'
 import AcademicIntelligence from './pages/AcademicIntelligence'
 import StudyPlanner from './pages/StudyPlanner'
-import CodingWorkspace from './pages/CodingWorkspace'
 import CareerHub from './pages/CareerHub'
+import ATSAnalyzer from './pages/ATSAnalyzer'
 import Profile from './pages/Profile'
 import Settings from './pages/Settings'
 import Layout from './components/Layout'
@@ -45,8 +45,8 @@ function App() {
         <Route path="/study-hub" element={<StudyHub />} />
         <Route path="/academics" element={<AcademicIntelligence />} />
         <Route path="/planner" element={<StudyPlanner />} />
-        <Route path="/coding" element={<CodingWorkspace />} />
         <Route path="/career" element={<CareerHub />} />
+        <Route path="/ats-analyzer" element={<ATSAnalyzer />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/settings" element={<Settings />} />
       </Route>

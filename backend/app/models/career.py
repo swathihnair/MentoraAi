@@ -13,16 +13,16 @@ class Certificate(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
-    title = Column(String, nullable=False)
-    issuer = Column(String, nullable=False)
-    category = Column(String)  # course, achievement, certification
+    title = Column(String(255), nullable=False)
+    issuer = Column(String(255), nullable=False)
+    category = Column(String(255))  # course, achievement, certification
     
     issue_date = Column(Date)
     expiry_date = Column(Date)
     
-    credential_id = Column(String)
-    credential_url = Column(String)
-    file_path = Column(String)
+    credential_id = Column(String(255))
+    credential_url = Column(String(255))
+    file_path = Column(String(255))
     
     skills_gained = Column(JSON, default=list)
     
@@ -35,9 +35,9 @@ class Interview(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
-    interview_type = Column(String, nullable=False)  # technical, hr, behavioral
-    role = Column(String)
-    company = Column(String)
+    interview_type = Column(String(255), nullable=False)  # technical, hr, behavioral
+    role = Column(String(255))
+    company = Column(String(255))
     
     questions = Column(JSON, default=list)
     answers = Column(JSON, default=list)
@@ -56,15 +56,15 @@ class CareerRecommendation(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
-    recommendation_type = Column(String, nullable=False)  # job, internship, course, certification
+    recommendation_type = Column(String(255), nullable=False)  # job, internship, course, certification
     
-    title = Column(String, nullable=False)
+    title = Column(String(255), nullable=False)
     description = Column(Text)
-    link = Column(String)
+    link = Column(String(255))
     
     relevance_score = Column(Integer)  # 0 to 100
     reasoning = Column(Text)
     
-    status = Column(String, default="new")  # new, viewed, saved, applied, dismissed
+    status = Column(String(255), default="new")  # new, viewed, saved, applied, dismissed
     
     created_at = Column(DateTime, default=datetime.utcnow)

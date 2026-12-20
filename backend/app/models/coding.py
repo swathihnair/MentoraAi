@@ -13,20 +13,20 @@ class CodingActivity(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
-    platform = Column(String)  # leetcode, codeforces, hackerrank, etc.
-    problem_name = Column(String, nullable=False)
-    problem_link = Column(String)
-    problem_id = Column(String)  # External ID from platform
+    platform = Column(String(255))  # leetcode, codeforces, hackerrank, etc.
+    problem_name = Column(String(255), nullable=False)
+    problem_link = Column(String(255))
+    problem_id = Column(String(255))  # External ID from platform
     
-    difficulty = Column(String)  # easy, medium, hard
-    topic = Column(String)
+    difficulty = Column(String(255))  # easy, medium, hard
+    topic = Column(String(255))
     tags = Column(JSON, default=list)  # Multiple tags/topics
     
-    status = Column(String)  # solved, attempted, to_revisit
+    status = Column(String(255))  # solved, attempted, to_revisit
     time_taken_minutes = Column(Integer)
     
     notes = Column(Text)
-    solution_link = Column(String)
+    solution_link = Column(String(255))
     
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -38,13 +38,13 @@ class Skill(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
-    name = Column(String, nullable=False)
-    category = Column(String)  # programming, framework, tool, soft_skill
-    proficiency = Column(String)  # beginner, intermediate, advanced, expert
+    name = Column(String(255), nullable=False)
+    category = Column(String(255))  # programming, framework, tool, soft_skill
+    proficiency = Column(String(255))  # beginner, intermediate, advanced, expert
     
     years_experience = Column(Integer)
     
-    verified = Column(String, default=False)
+    verified = Column(String(255), default=False)
     
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -58,13 +58,13 @@ class CodeforcesProfile(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, unique=True)
     
-    codeforces_handle = Column(String, nullable=False, unique=True, index=True)
+    codeforces_handle = Column(String(255), nullable=False, unique=True, index=True)
     codeforces_id = Column(Integer)
     
     rating = Column(Integer, default=0)
     max_rating = Column(Integer, default=0)
-    rank = Column(String)
-    max_rank = Column(String)
+    rank = Column(String(255))
+    max_rank = Column(String(255))
     
     problems_solved = Column(Integer, default=0)
     problems_attempted = Column(Integer, default=0)
@@ -72,10 +72,10 @@ class CodeforcesProfile(Base):
     contribution = Column(Integer, default=0)
     friend_of_count = Column(Integer, default=0)
     
-    avatar_url = Column(String)
-    organization = Column(String)
-    city = Column(String)
-    country = Column(String)
+    avatar_url = Column(String(255))
+    organization = Column(String(255))
+    city = Column(String(255))
+    country = Column(String(255))
     
     last_synced = Column(DateTime)
     is_connected = Column(Boolean, default=True)
@@ -90,13 +90,13 @@ class CodeforcesSubmission(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
-    submission_id = Column(String, nullable=False, index=True)
-    problem_id = Column(String, nullable=False)
-    problem_name = Column(String, nullable=False)
-    problem_index = Column(String)
+    submission_id = Column(String(255), nullable=False, index=True)
+    problem_id = Column(String(255), nullable=False)
+    problem_name = Column(String(255), nullable=False)
+    problem_index = Column(String(255))
     
-    programming_language = Column(String)
-    verdict = Column(String)  # OK, COMPILATION_ERROR, RUNTIME_ERROR, TIME_LIMIT_EXCEEDED, etc.
+    programming_language = Column(String(255))
+    verdict = Column(String(255))  # OK, COMPILATION_ERROR, RUNTIME_ERROR, TIME_LIMIT_EXCEEDED, etc.
     
     created_time = Column(DateTime)  # When problem was solved
     submission_time = Column(DateTime)
@@ -116,7 +116,7 @@ class CodeforcesContestParticipation(Base):
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
     contest_id = Column(Integer, nullable=False)
-    contest_name = Column(String, nullable=False)
+    contest_name = Column(String(255), nullable=False)
     
     rank = Column(Integer)
     rating_change = Column(Integer)
@@ -136,25 +136,25 @@ class GitHubProfile(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, unique=True)
     
-    github_username = Column(String, nullable=False, unique=True, index=True)
+    github_username = Column(String(255), nullable=False, unique=True, index=True)
     github_id = Column(Integer, nullable=False, unique=True)
     
-    access_token = Column(String, nullable=False)  # Encrypted token
-    refresh_token = Column(String)
+    access_token = Column(String(255), nullable=False)  # Encrypted token
+    refresh_token = Column(String(255))
     token_expiry = Column(DateTime)
     
-    name = Column(String)
+    name = Column(String(255))
     bio = Column(Text)
-    avatar_url = Column(String)
-    profile_url = Column(String)
+    avatar_url = Column(String(255))
+    profile_url = Column(String(255))
     
     public_repos = Column(Integer, default=0)
     followers = Column(Integer, default=0)
     following = Column(Integer, default=0)
     
-    company = Column(String)
-    location = Column(String)
-    blog = Column(String)
+    company = Column(String(255))
+    location = Column(String(255))
+    blog = Column(String(255))
     
     programming_languages = Column(JSON, default=list)  # ['Python', 'JavaScript', etc.]
     total_stars = Column(Integer, default=0)
@@ -173,13 +173,13 @@ class GitHubRepository(Base):
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
     repo_id = Column(Integer, nullable=False)
-    repo_name = Column(String, nullable=False)
-    full_name = Column(String, nullable=False)  # owner/name
+    repo_name = Column(String(255), nullable=False)
+    full_name = Column(String(255), nullable=False)  # owner/name
     
     description = Column(Text)
-    url = Column(String, nullable=False)
+    url = Column(String(255), nullable=False)
     
-    language = Column(String)  # Primary language
+    language = Column(String(255))  # Primary language
     languages = Column(JSON, default=list)  # All languages used
     
     stars = Column(Integer, default=0)
@@ -222,8 +222,8 @@ class ProblemTopic(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     
     # Topic definition
-    topic_name = Column(String, nullable=False, unique=True)  # 'Arrays', 'Trees', 'DP', etc.
-    category = Column(String)  # 'Data Structures', 'Algorithms', etc.
+    topic_name = Column(String(255), nullable=False, unique=True)  # 'Arrays', 'Trees', 'DP', etc.
+    category = Column(String(255))  # 'Data Structures', 'Algorithms', etc.
     description = Column(Text)
     
     difficulty_level = Column(Integer, default=1)  # 1-5 scale
@@ -241,7 +241,7 @@ class TopicPerformance(Base):
     problems_solved = Column(Integer, default=0)
     problems_attempted = Column(Integer, default=0)
     
-    proficiency_level = Column(String, default="beginner")  # beginner, intermediate, advanced, expert
+    proficiency_level = Column(String(255), default="beginner")  # beginner, intermediate, advanced, expert
     proficiency_score = Column(Float, default=0.0)  # 0-100
     
     last_practice_date = Column(DateTime)
@@ -256,10 +256,10 @@ class CodingRoadmap(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
-    title = Column(String, nullable=False)
+    title = Column(String(255), nullable=False)
     description = Column(Text)
     
-    difficulty_level = Column(String)  # beginner, intermediate, advanced
+    difficulty_level = Column(String(255))  # beginner, intermediate, advanced
     total_phases = Column(Integer, default=4)
     
     # Timing
@@ -269,7 +269,7 @@ class CodingRoadmap(Base):
     target_completion_date = Column(DateTime)
     
     # Status
-    status = Column(String, default="active")  # active, completed, abandoned
+    status = Column(String(255), default="active")  # active, completed, abandoned
     is_active = Column(Boolean, default=True)
     
     # Analysis
@@ -278,7 +278,7 @@ class CodingRoadmap(Base):
     target_topics = Column(JSON, default=list)  # Topics to master
     
     # Metadata
-    generated_by = Column(String, default="ai")  # ai or manual
+    generated_by = Column(String(255), default="ai")  # ai or manual
     ai_reasoning = Column(Text)  # Why AI generated this roadmap
     
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -295,7 +295,7 @@ class RoadmapPhase(Base):
     roadmap_id = Column(UUID(as_uuid=True), ForeignKey("coding_roadmaps.id"), nullable=False)
     
     phase_number = Column(Integer, nullable=False)
-    title = Column(String, nullable=False)
+    title = Column(String(255), nullable=False)
     description = Column(Text)
     
     duration_days = Column(Integer)
@@ -304,7 +304,7 @@ class RoadmapPhase(Base):
     topics = Column(JSON, default=list)  # Topics to cover in this phase
     target_problems = Column(Integer)
     
-    difficulty_range = Column(String)  # 'Easy', 'Easy-Medium', 'Medium', etc.
+    difficulty_range = Column(String(255))  # 'Easy', 'Easy-Medium', 'Medium', etc.
     
     created_at = Column(DateTime, default=datetime.utcnow)
     

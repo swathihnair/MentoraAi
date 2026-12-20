@@ -1,0 +1,45 @@
+﻿SWATHI H NAIR
+swathi@email.com | 555-0123 | linkedin.com/in/swathi
+
+PROFESSIONAL SUMMARY
+Motivated Junior Python Developer with 2 years building full-stack applications using Python, React, PostgreSQL. Proficient in REST APIs, Git, FastAPI. Strong problem solving skills.
+
+TECHNICAL SKILLS
+Programming: Python, JavaScript, SQL
+Frameworks: FastAPI, Django, React, Node.js
+Databases: PostgreSQL, MySQL
+Tools: Git, GitHub, Docker, AWS, REST APIs
+
+PROFESSIONAL EXPERIENCE
+
+Junior Python Developer | Tech Company | June 2024 - Present
+Developed maintained REST APIs using FastAPI handling 10000+ daily requests
+Implemented database schemas optimized SQL queries improving performance 30%
+Collaborated with frontend team using React to build responsive interfaces
+Managed version control using Git GitHub for team collaboration
+Automated testing deployment using GitHub Actions
+
+Python Intern | StartUp XYZ | January 2024 - May 2024
+Built Python web scraping tools using Beautiful Soup Selenium
+Developed RESTful APIs for internal tools using Flask
+Wrote unit tests achieving 85% code coverage
+
+EDUCATION
+Bachelor of Science in Computer Science | State University | May 2024
+GPA: 3.7
+
+PROJECTS
+
+E-Commerce Platform
+Built full-stack e-commerce using FastAPI React
+Implemented user authentication product catalog payment integration
+Deployed on AWS using Docker containers
+
+Task Management App
+Created web-based task management with Django JavaScript
+Implemented REST APIs integrated with frontend
+Deployed on Heroku with continuous integration
+
+CERTIFICATIONS
+AWS Certified Cloud Practitioner 2024
+Python for Data Science Certificate Coursera

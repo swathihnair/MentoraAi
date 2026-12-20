@@ -13,9 +13,9 @@ class LearningEvent(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
-    event_type = Column(String, nullable=False)  # question_asked, quiz_attempted, resource_viewed, etc.
-    subject = Column(String)
-    topic = Column(String)
+    event_type = Column(String(255), nullable=False)  # question_asked, quiz_attempted, resource_viewed, etc.
+    subject = Column(String(255))
+    topic = Column(String(255))
     
     performance_score = Column(Float)  # 0.0 to 1.0
     time_spent_seconds = Column(Integer)
@@ -56,14 +56,14 @@ class MistakeRecord(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
-    subject = Column(String)
-    topic = Column(String)
-    mistake_type = Column(String)
+    subject = Column(String(255))
+    topic = Column(String(255))
+    mistake_type = Column(String(255))
     description = Column(Text)
     
     occurrence_count = Column(Integer, default=1)
     last_occurred = Column(DateTime, default=datetime.utcnow)
     
-    resolved = Column(String, default=False)
+    resolved = Column(String(255), default=False)
     
     created_at = Column(DateTime, default=datetime.utcnow)

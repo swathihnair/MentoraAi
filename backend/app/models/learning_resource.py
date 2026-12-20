@@ -13,18 +13,18 @@ class LearningResource(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
-    title = Column(String, nullable=False)
-    resource_type = Column(String, nullable=False)  # pdf, docx, pptx, note, voice_note, url
-    file_path = Column(String)
+    title = Column(String(255), nullable=False)
+    resource_type = Column(String(255), nullable=False)  # pdf, docx, pptx, note, voice_note, url
+    file_path = Column(String(255))
     file_size = Column(Integer)
     
-    subject = Column(String)
-    topic = Column(String)
+    subject = Column(String(255))
+    topic = Column(String(255))
     
     content = Column(Text)  # Extracted text
     summary = Column(Text)
     
-    processing_status = Column(String, default="pending")  # pending, processing, completed, failed
+    processing_status = Column(String(255), default="pending")  # pending, processing, completed, failed
     
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

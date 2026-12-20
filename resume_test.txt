@@ -1,0 +1,14 @@
+﻿SWATHI H NAIR
+swathi@email.com | 555-0123
+
+TECHNICAL SKILLS
+Languages: Python, JavaScript, SQL
+Frameworks: FastAPI, Django, React
+Tools: Git, AWS, Docker, REST APIs
+
+EXPERIENCE
+Junior Developer at TechCorp - Developed REST APIs using FastAPI
+Intern at StartupXYZ - Built Python applications with Git
+
+EDUCATION
+Bachelor in Computer Science

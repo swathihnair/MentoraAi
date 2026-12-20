@@ -9,8 +9,8 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
     DEBUG: bool = True
     
-    # Database
-    DATABASE_URL: str = "sqlite:///./mentora.db"
+    # Database - MySQL
+    DATABASE_URL: str = "mysql+pymysql://root:lachu9633@localhost:3306/mentora_db?charset=utf8mb4"
     
     # Security
     SECRET_KEY: str
@@ -49,6 +49,12 @@ class Settings(BaseSettings):
     
     # Frontend URL
     FRONTEND_URL: str = "http://localhost:5173"
+    
+    @property
+    def database_url(self) -> str:
+        """Get database URL from environment"""
+        # Will read from .env file: DATABASE_URL
+        return self.DATABASE_URL if hasattr(self, 'DATABASE_URL') and self.DATABASE_URL else "mysql+pymysql://root:lachu9633@localhost:3306/mentora_db?charset=utf8mb4"
     
     model_config = {
         "env_file": ".env",

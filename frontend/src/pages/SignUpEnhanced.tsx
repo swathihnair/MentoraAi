@@ -106,6 +106,41 @@ export default function SignUpEnhanced() {
     setLoading(true)
 
     try {
+      // Also store to Supabase if student_id is provided
+      if (data.studentId.trim()) {
+        try {
+          console.log('Attempting to save to Supabase:', {
+            student_id: data.studentId,
+            email: data.email,
+            full_name: data.fullName,
+            dream_role: data.dreamRole
+          })
+          
+          const { createStudentSignup } = await import('@/services/studentSignupService')
+          const supabaseResult = await createStudentSignup({
+            student_id: data.studentId,
+            email: data.email,
+            full_name: data.fullName,
+            dream_role: data.dreamRole,
+            additional_info: {
+              leetcode_username: data.leetcodeUsername || null
+            }
+          })
+          
+          console.log('Supabase result:', supabaseResult)
+          
+          if (!supabaseResult.success) {
+            console.warn('Supabase insert failed:', supabaseResult.error)
+            // Don't block signup if Supabase fails
+          } else {
+            console.log('✅ Successfully saved to Supabase!')
+          }
+        } catch (supabaseErr) {
+          console.error('❌ Supabase integration error:', supabaseErr)
+          // Don't block signup if Supabase integration fails
+        }
+      }
+
       // Create account with all details
       await signUp(data.email, data.fullName, data.password, {
         studentId: data.studentId,

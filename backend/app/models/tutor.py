@@ -13,9 +13,9 @@ class TutorConversation(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
-    title = Column(String)
-    subject = Column(String)
-    topic = Column(String)
+    title = Column(String(255))
+    subject = Column(String(255))
+    topic = Column(String(255))
     
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -31,7 +31,7 @@ class TutorMessage(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     conversation_id = Column(UUID(as_uuid=True), ForeignKey("tutor_conversations.id"), nullable=False)
     
-    role = Column(String, nullable=False)  # user, assistant, system
+    role = Column(String(255), nullable=False)  # user, assistant, system
     content = Column(Text, nullable=False)
     
     # Context used

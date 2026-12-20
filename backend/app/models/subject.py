@@ -11,8 +11,8 @@ class Subject(Base):
     __tablename__ = "subjects"
     
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    name = Column(String, nullable=False, unique=True)
-    code = Column(String, unique=True)
+    name = Column(String(255), nullable=False, unique=True)
+    code = Column(String(255), unique=True)
     description = Column(Text)
     created_at = Column(DateTime, default=datetime.utcnow)
     
@@ -25,9 +25,9 @@ class Topic(Base):
     
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     subject_id = Column(UUID(as_uuid=True), ForeignKey("subjects.id"), nullable=False)
-    name = Column(String, nullable=False)
+    name = Column(String(255), nullable=False)
     description = Column(Text)
-    difficulty_level = Column(String)  # beginner, intermediate, advanced
+    difficulty_level = Column(String(255))  # beginner, intermediate, advanced
     created_at = Column(DateTime, default=datetime.utcnow)
     
     # Relationships

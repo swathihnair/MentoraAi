@@ -17,10 +17,10 @@ class Flashcard(Base):
     front = Column(Text, nullable=False)
     back = Column(Text, nullable=False)
     
-    subject = Column(String)
-    topic = Column(String)
+    subject = Column(String(255))
+    topic = Column(String(255))
     
-    difficulty = Column(String)  # easy, medium, hard
+    difficulty = Column(String(255))  # easy, medium, hard
     
     created_at = Column(DateTime, default=datetime.utcnow)
     

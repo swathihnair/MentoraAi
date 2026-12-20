@@ -50,6 +50,26 @@ def signup(user_data: UserCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
     
+    # Store student signup in Supabase if student_id is provided
+    # Note: Supabase integration will be enabled after resolving dependency issues
+    if user_data.student_id:
+        logger.info(f"Student signup created with ID: {user_data.student_id}")
+        # TODO: Uncomment when Supabase dependencies are resolved
+        # try:
+        #     from app.services.student_service import StudentService
+        #     supabase_result = StudentService.create_student_signup(
+        #         student_id=user_data.student_id,
+        #         email=user_data.email,
+        #         full_name=user_data.full_name,
+        #         dream_role=user_data.dream_role or "software-engineer",
+        #         additional_data={
+        #             "user_id": str(user.id),
+        #             "signup_date": datetime.utcnow().isoformat()
+        #         }
+        #     )
+        # except Exception as e:
+        #     logger.error(f"Error storing student in Supabase: {str(e)}")
+    
     # Create student profile with dream role and leetcode username
     profile = StudentProfile(
         user_id=user.id,

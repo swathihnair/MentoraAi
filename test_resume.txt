@@ -1,0 +1,38 @@
+JOHN DOE
+john.doe@example.com | (555) 123-4567 | LinkedIn.com/in/johndoe
+
+PROFESSIONAL SUMMARY
+Experienced full-stack software engineer with 5 years of expertise in Python, JavaScript, and FastAPI. Proven track record of building scalable web applications and leading development teams. Proficient in SQL databases, Git version control, and GitHub collaboration.
+
+TECHNICAL SKILLS
+Languages: Python, JavaScript, SQL
+Frameworks: FastAPI, React, Node.js
+Databases: PostgreSQL, MySQL
+Tools & Technologies: Git, GitHub, Docker, AWS
+
+PROFESSIONAL EXPERIENCE
+
+Senior Software Engineer | TechCorp (2022 - Present)
+- Led development of Python-based FastAPI microservices handling 1M+ requests daily
+- Implemented SQL query optimization reducing database load by 40%
+- Mentored junior developers in best practices for Git and GitHub workflows
+- Developed JavaScript frontend components using React
+
+Software Engineer | StartupXYZ (2020 - 2022)
+- Built full-stack applications using Python and FastAPI backend
+- Developed interactive JavaScript interfaces
+- Managed version control using Git and GitHub
+- Designed and optimized SQL database schemas
+
+Junior Developer | WebDev Inc (2019 - 2020)
+- Developed Python scripts for automation
+- Contributed to JavaScript projects
+- Used Git for code management on GitHub
+
+EDUCATION
+Bachelor of Science in Computer Science
+University of Technology (2019)
+
+CERTIFICATIONS
+- AWS Certified Developer Associate
+- Python Professional Certificate

@@ -3,7 +3,7 @@ import axios, { AxiosInstance } from 'axios'
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 class ApiService {
-  private client: AxiosInstance
+  public client: AxiosInstance
 
   constructor() {
     this.client = axios.create({

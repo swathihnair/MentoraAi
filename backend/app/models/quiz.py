@@ -14,11 +14,11 @@ class Quiz(Base):
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     resource_id = Column(UUID(as_uuid=True), ForeignKey("learning_resources.id"))
     
-    title = Column(String, nullable=False)
-    subject = Column(String)
-    topic = Column(String)
+    title = Column(String(255), nullable=False)
+    subject = Column(String(255))
+    topic = Column(String(255))
     
-    difficulty = Column(String)
+    difficulty = Column(String(255))
     time_limit_minutes = Column(Integer)
     
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -35,7 +35,7 @@ class QuizQuestion(Base):
     quiz_id = Column(UUID(as_uuid=True), ForeignKey("quizzes.id"), nullable=False)
     
     question_text = Column(Text, nullable=False)
-    question_type = Column(String, nullable=False)  # mcq, true_false, short_answer
+    question_type = Column(String(255), nullable=False)  # mcq, true_false, short_answer
     
     options = Column(JSON)  # For MCQ
     correct_answer = Column(Text, nullable=False)

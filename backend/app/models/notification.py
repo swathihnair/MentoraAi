@@ -13,14 +13,14 @@ class Notification(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
-    title = Column(String, nullable=False)
+    title = Column(String(255), nullable=False)
     message = Column(Text, nullable=False)
-    notification_type = Column(String)  # reminder, achievement, update, alert
+    notification_type = Column(String(255))  # reminder, achievement, update, alert
     
-    priority = Column(String, default="normal")  # low, normal, high
+    priority = Column(String(255), default="normal")  # low, normal, high
     
     is_read = Column(Boolean, default=False)
-    action_url = Column(String)
+    action_url = Column(String(255))
     
     created_at = Column(DateTime, default=datetime.utcnow)
     

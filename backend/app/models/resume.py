@@ -13,13 +13,13 @@ class Resume(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
-    title = Column(String, nullable=False)
-    file_path = Column(String)
+    title = Column(String(255), nullable=False)
+    file_path = Column(String(500))
     
     content = Column(Text)  # Extracted text
     parsed_data = Column(JSON)  # Structured resume data
     
-    is_primary = Column(String, default=False)
+    is_primary = Column(String(50), default=False)
     
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -34,7 +34,7 @@ class ResumeAnalysis(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     resume_id = Column(UUID(as_uuid=True), ForeignKey("resumes.id"), nullable=False)
     
-    target_role = Column(String)
+    target_role = Column(String(255))
     job_description = Column(Text)
     
     ats_score = Column(Float)  # 0 to 100

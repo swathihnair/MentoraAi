@@ -1,0 +1,24 @@
+New Backend Dependencies for ATS Resume Analyzer:
+(Already included in existing project)
+
+The following are already in the project:
+- fastapi
+- sqlalchemy
+- pydantic
+- httpx (used by Groq service)
+- requests
+- supabase-py
+
+No new dependencies are required! All functionality uses existing packages.
+
+If needed to install python-docx for DOCX processing:
+pip install python-docx
+
+If needed to install reportlab for PDF generation:
+pip install reportlab
+
+For PDF extraction from uploaded documents (optional):
+pip install PyPDF2 python-docx
+
+Command to install all (optional):
+pip install python-docx reportlab PyPDF2

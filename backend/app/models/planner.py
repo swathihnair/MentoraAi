@@ -13,14 +13,14 @@ class StudyPlan(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     
-    title = Column(String, nullable=False)
+    title = Column(String(255), nullable=False)
     description = Column(Text)
     
     start_date = Column(DateTime, nullable=False)
     end_date = Column(DateTime, nullable=False)
     
     daily_study_hours = Column(Integer)  # Minutes
-    status = Column(String, default="active")  # active, completed, paused
+    status = Column(String(255), default="active")  # active, completed, paused
     
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -36,8 +36,8 @@ class StudySession(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     study_plan_id = Column(UUID(as_uuid=True), ForeignKey("study_plans.id"), nullable=False)
     
-    subject = Column(String, nullable=False)
-    topic = Column(String)
+    subject = Column(String(255), nullable=False)
+    topic = Column(String(255))
     
     scheduled_start = Column(DateTime, nullable=False)
     scheduled_end = Column(DateTime, nullable=False)
@@ -46,7 +46,7 @@ class StudySession(Base):
     actual_start = Column(DateTime)
     actual_end = Column(DateTime)
     
-    status = Column(String, default="scheduled")  # scheduled, in_progress, completed, skipped
+    status = Column(String(255), default="scheduled")  # scheduled, in_progress, completed, skipped
     completion_notes = Column(Text)
     
     created_at = Column(DateTime, default=datetime.utcnow)
