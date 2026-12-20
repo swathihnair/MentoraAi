@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Briefcase, Plus, Trash2, Award, TrendingUp } from 'lucide-react'
+import { Briefcase, Plus, Trash2, Award, TrendingUp, Code } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
 interface Certificate {
   id: string
@@ -228,6 +229,26 @@ export default function CareerHub() {
         </h1>
         <p className="text-ink-light">Manage certificates, interviews, and career growth</p>
       </div>
+
+      {/* LeetCode Analysis Quick Link */}
+      <Link to="/leetcode-analysis" className="block">
+        <div className="comic-panel p-6 bg-gradient-to-r from-green-50 to-blue-50 hover:shadow-comic transition-all border-2 border-cobalt">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className="w-16 h-16 bg-cobalt rounded-lg flex items-center justify-center">
+                <Code size={32} className="text-paper" />
+              </div>
+              <div>
+                <h3 className="font-comic text-2xl text-cobalt mb-1">LeetCode Profile Analyzer</h3>
+                <p className="text-ink-light">Get AI-powered insights on your coding performance and personalized roadmap</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 px-4 py-2 bg-cobalt text-paper rounded-lg font-comic">
+              Analyze Now →
+            </div>
+          </div>
+        </div>
+      </Link>
 
       {/* Tab Navigation */}
       <div className="flex gap-2 border-b-4 border-ink overflow-x-auto">

@@ -2,7 +2,7 @@ import { Outlet, Link, useLocation } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
 import { 
   BookOpen, Home, GraduationCap, Calendar, Briefcase, Zap,
-  User, Settings, Bell, Search, Menu, X, LogOut 
+  User, Settings, Bell, Search, Menu, X, LogOut, Code2
 } from 'lucide-react'
 import { useState } from 'react'
 
@@ -18,6 +18,7 @@ export default function Layout() {
     { name: 'Academics', path: '/academics', icon: GraduationCap },
     { name: 'Study Planner', path: '/planner', icon: Calendar },
     { name: 'Career', path: '/career', icon: Briefcase },
+    { name: 'LeetCode', path: '/leetcode-analysis', icon: Code2 },
     { name: 'ATS Analyzer', path: '/ats-analyzer', icon: Zap },
   ]
 

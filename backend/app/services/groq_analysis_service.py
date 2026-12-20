@@ -35,39 +35,24 @@ class GroqAnalysisService:
                 logger.warning("Groq API key not configured")
                 return GroqAnalysisService._fallback_analysis(profile_data)
             
-            analysis_prompt = f"""Analyze this LeetCode profile and provide deep insights:
+            analysis_prompt = f"""Generate an evidence-only coding assessment from the following structured analytics.
+Do not invent problems solved, topic mastery, contest results, percentages, or achievements.
+Use "Insufficient evidence" when the evidence is absent.
 
-Profile Data:
-- Username: {profile_data.get('username', 'N/A')}
-- Total Problems Solved: {profile_data.get('total_solved', 0)}
-- Easy: {profile_data.get('easy_solved', 0)} | Medium: {profile_data.get('medium_solved', 0)} | Hard: {profile_data.get('hard_solved', 0)}
-- Acceptance Rate: {profile_data.get('acceptance_rate', 0):.2f}%
-- Beats Stats: 
-  - Easy: {profile_data.get('easy_beats', 0):.1f}%
-  - Medium: {profile_data.get('medium_beats', 0):.1f}%
-  - Hard: {profile_data.get('hard_beats', 0):.1f}%
+Analytics JSON:
+{json.dumps(profile_data, ensure_ascii=True)}
 
-Provide analysis in this JSON format only:
+Respond ONLY with valid JSON in this format:
 {{
-  "skill_level": "Beginner/Intermediate/Advanced/Expert",
-  "skill_score": <0-100>,
-  "strengths": ["strength1", "strength2", ...],
-  "weak_areas": [
-    {{
-      "topic": "Topic Name",
-      "severity": "High/Medium/Low",
-      "reason": "Why this is weak",
-      "recommended_problems": 3,
-      "focus_areas": ["subtopic1", "subtopic2"]
-    }}
-  ],
-  "next_career_level": "Description of next career level to achieve",
-  "estimated_days_to_goal": <number>,
-  "total_problems_to_solve": <number>,
-  "daily_problem_target": <number>
-}}
-
-Respond ONLY with valid JSON, no additional text."""
+  "overall_summary": "2-4 sentence summary based only on the analytics",
+  "coding_level": "Beginner/Intermediate/Advanced/Expert/Not assessed",
+  "placement_readiness": "Not ready/Partially ready/Ready/Well prepared/Insufficient evidence",
+  "strengths": [{{"topic": "topic", "reason": "evidence-based reason"}}],
+  "weaknesses": [{{"topic": "topic", "reason": "evidence-based reason"}}],
+  "recommendations": ["specific evidence-based next step"],
+  "difficulty_balance_score": 0,
+  "topic_coverage_score": 0
+}}"""
             
             response = await GroqAnalysisService._call_groq_api(analysis_prompt)
             analysis = json.loads(response)
@@ -262,38 +247,54 @@ Respond ONLY with JSON, no additional text."""
     @staticmethod
     def _fallback_analysis(profile_data: Dict) -> Dict:
         """Fallback analysis when Groq is unavailable"""
-        total_solved = profile_data.get('total_solved', 0)
-        
-        if total_solved < 50:
-            skill_level = "Beginner"
-            skill_score = total_solved * 2
+        profile = profile_data.get("profile", profile_data)
+        total_solved = profile.get("total_solved")
+        strong = profile_data.get("strong_topics", [])
+        weak = profile_data.get("weak_topics", [])
+        moderate = profile_data.get("moderate_topics", [])
+        distribution = profile_data.get("difficulty_distribution", {})
+        consistency = profile_data.get("consistency", {})
+        if total_solved is None:
+            coding_level = "Not assessed"
+        elif total_solved < 50:
+            coding_level = "Beginner"
         elif total_solved < 150:
-            skill_level = "Intermediate"
-            skill_score = 50 + min((total_solved - 50) / 2, 50)
-        elif total_solved < 300:
-            skill_level = "Advanced"
-            skill_score = 75 + min((total_solved - 150) / 3, 25)
+            coding_level = "Intermediate"
+        elif total_solved < 400:
+            coding_level = "Advanced"
         else:
-            skill_level = "Expert"
-            skill_score = 100
-        
+            coding_level = "Expert"
+
+        summary_parts = []
+        if total_solved is not None:
+            summary_parts.append(f"The available public profile reports {total_solved} problems solved.")
+        if strong:
+            summary_parts.append(f"Verified strong topic evidence: {', '.join(strong)}.")
+        if weak:
+            summary_parts.append(f"Topic areas with limited verified evidence: {', '.join(weak)}.")
+        if consistency.get("score") is not None:
+            summary_parts.append(f"Submission calendar evidence indicates a consistency score of {consistency['score']}.")
+        if not summary_parts:
+            summary_parts.append("There is insufficient public data for a reliable coding assessment.")
+
         return {
-            "skill_level": skill_level,
-            "skill_score": int(skill_score),
-            "strengths": ["Problem Solving", "Algorithm Design"],
-            "weak_areas": [
-                {
-                    "topic": "Dynamic Programming",
-                    "severity": "Medium",
-                    "reason": "Fewer problems solved in this category",
-                    "recommended_problems": 15,
-                    "focus_areas": ["State representation", "Memoization", "DP patterns"]
-                }
+            "overall_summary": " ".join(summary_parts),
+            "coding_level": coding_level,
+            "placement_readiness": "Insufficient evidence" if not strong else "Partially ready",
+            "strengths": [
+                {"topic": topic, "reason": "Verified topic evidence is strong."}
+                for topic in strong
             ],
-            "next_career_level": "Senior Software Engineer",
-            "estimated_days_to_goal": 60,
-            "total_problems_to_solve": 200,
-            "daily_problem_target": 3
+            "weaknesses": [
+                {"topic": topic, "reason": "Verified topic evidence is limited."}
+                for topic in weak
+            ],
+            "recommendations": [
+                f"Continue focused practice in {topic}."
+                for topic in (weak or moderate)
+            ],
+            "difficulty_balance_score": distribution.get("medium_percentage"),
+            "topic_coverage_score": len(strong) + len(moderate),
         }
     
     @staticmethod

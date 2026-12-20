@@ -97,6 +97,146 @@ class CodeforcesSubmission(Base):
     
     programming_language = Column(String(255))
     verdict = Column(String(255))  # OK, COMPILATION_ERROR, RUNTIME_ERROR, TIME_LIMIT_EXCEEDED, etc.
+
+
+# ===== LEETCODE MODELS =====
+
+class LeetCodeProfile(Base):
+    __tablename__ = "leetcode_profiles"
+    
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, unique=True)
+    
+    leetcode_username = Column(String(255), nullable=False, unique=True, index=True)
+    profile_url = Column(String(255))
+    
+    real_name = Column(String(255))
+    avatar_url = Column(String(255))
+    ranking = Column(Integer)
+    reputation = Column(Integer)
+    
+    is_connected = Column(Boolean, default=True)
+    sync_status = Column(String(255), default="pending")  # pending, syncing, success, failed
+    last_synced_at = Column(DateTime)
+    
+    connected_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class LeetCodeStatistics(Base):
+    __tablename__ = "leetcode_statistics"
+    
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    
+    total_solved = Column(Integer, default=0)
+    easy_solved = Column(Integer, default=0)
+    medium_solved = Column(Integer, default=0)
+    hard_solved = Column(Integer, default=0)
+    
+    total_questions = Column(Integer)
+    easy_total = Column(Integer)
+    medium_total = Column(Integer)
+    hard_total = Column(Integer)
+    
+    acceptance_rate = Column(Float)
+    
+    contest_rating = Column(Float)
+    contest_ranking = Column(Integer)
+    contests_attended = Column(Integer, default=0)
+    
+    submission_count = Column(Integer, default=0)
+    
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class LeetCodeTopicStats(Base):
+    __tablename__ = "leetcode_topic_stats"
+    
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    
+    topic_name = Column(String(255), nullable=False, index=True)
+    solved_count = Column(Integer, default=0)
+    
+    easy_count = Column(Integer, default=0)
+    medium_count = Column(Integer, default=0)
+    hard_count = Column(Integer, default=0)
+    
+    difficulty_breakdown = Column(JSON)  # Detailed breakdown
+    assessment_status = Column(String(255))  # strong, moderate, weak, not_assessed
+    assessment_reason = Column(Text)
+    
+    last_activity = Column(DateTime)
+    
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class LeetCodeSubmission(Base):
+    __tablename__ = "leetcode_submissions"
+    
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    
+    submission_id = Column(String(255), index=True)
+    problem_id = Column(String(255), nullable=False)
+    problem_title = Column(String(255), nullable=False)
+    problem_slug = Column(String(255))
+    
+    difficulty = Column(String(255))  # Easy, Medium, Hard
+    topics = Column(JSON, default=list)  # Array of topic tags
+    
+    submission_status = Column(String(255))  # Accepted, Wrong Answer, etc.
+    language = Column(String(255))
+    runtime_ms = Column(Integer)
+    memory_mb = Column(Float)
+    
+    submitted_at = Column(DateTime)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class LeetCodeAssessment(Base):
+    __tablename__ = "leetcode_assessments"
+    
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    
+    overall_summary = Column(Text)
+    coding_level = Column(String(255))  # beginner, intermediate, advanced, expert
+    placement_readiness = Column(String(255))  # not_ready, partially_ready, ready, well_prepared
+    
+    strengths = Column(JSON)  # Array of strong topics with reasons
+    weaknesses = Column(JSON)  # Array of weak topics with reasons
+    recommendations = Column(JSON)  # Array of recommendations
+    
+    consistency_score = Column(Float)  # 0-100
+    difficulty_balance_score = Column(Float)  # 0-100
+    topic_coverage_score = Column(Float)  # 0-100
+    
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class LeetCodeRoadmap(Base):
+    __tablename__ = "leetcode_roadmaps"
+    
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    
+    title = Column(String(255), default="Personalized Coding Roadmap")
+    roadmap_data = Column(JSON)  # Complete roadmap structure with weeks and problems
+    progress_data = Column(JSON, default=dict)  # Problem completion tracking
+    
+    total_problems = Column(Integer, default=0)
+    completed_problems = Column(Integer, default=0)
+    
+    target_weeks = Column(Integer)
+    current_week = Column(Integer, default=1)
+    
+    is_active = Column(Boolean, default=True)
+    
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
     created_time = Column(DateTime)  # When problem was solved
     submission_time = Column(DateTime)

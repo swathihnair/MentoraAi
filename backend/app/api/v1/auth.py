@@ -79,6 +79,22 @@ def signup(user_data: UserCreate, db: Session = Depends(get_db)):
     db.add(profile)
     db.commit()
     
+    # Auto-connect LeetCode profile if username provided
+    if user_data.leetcode_username:
+        try:
+            from app.services.leetcode_service import LeetCodeService
+            result = LeetCodeService.connect_profile(
+                db,
+                user.id,
+                user_data.leetcode_username
+            )
+            if result['success']:
+                logger.info(f"LeetCode profile auto-connected for user {user.id}")
+            else:
+                logger.warning(f"Failed to auto-connect LeetCode: {result.get('error')}")
+        except Exception as e:
+            logger.error(f"Error auto-connecting LeetCode profile: {str(e)}")
+    
     # Try to generate initial roadmap based on dream role
     try:
         _generate_initial_roadmap_for_user(user.id, user_data.dream_role or "software-engineer", db)

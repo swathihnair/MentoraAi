@@ -7,6 +7,9 @@ export default function SignUp() {
   const [email, setEmail] = useState('')
   const [fullName, setFullName] = useState('')
   const [password, setPassword] = useState('')
+  const [studentId, setStudentId] = useState('')
+  const [leetcodeUsername, setLeetcodeUsername] = useState('')
+  const [dreamRole, setDreamRole] = useState('software-engineer')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const { signUp } = useAuth()
@@ -17,7 +20,11 @@ export default function SignUp() {
     setLoading(true)
 
     try {
-      await signUp(email, fullName, password)
+      await signUp(email, fullName, password, {
+        studentId: studentId || undefined,
+        dreamRole: dreamRole,
+        leetcodeUsername: leetcodeUsername || undefined
+      })
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Failed to create account')
     } finally {
@@ -26,7 +33,7 @@ export default function SignUp() {
   }
 
   return (
-    <div className="min-h-screen bg-paper-dark paper-grain flex items-center justify-center px-4">
+    <div className="min-h-screen bg-paper-dark paper-grain flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <Link to="/" className="inline-flex items-center gap-2 mb-6">
@@ -82,6 +89,48 @@ export default function SignUp() {
                 required
                 minLength={6}
               />
+            </div>
+
+            <div>
+              <label className="block font-medium mb-2">Student ID (Optional)</label>
+              <input
+                type="text"
+                value={studentId}
+                onChange={(e) => setStudentId(e.target.value)}
+                className="input-comic"
+                placeholder="e.g., 2024CS001"
+              />
+            </div>
+
+            <div>
+              <label className="block font-medium mb-2">LeetCode Username (Optional)</label>
+              <input
+                type="text"
+                value={leetcodeUsername}
+                onChange={(e) => setLeetcodeUsername(e.target.value)}
+                className="input-comic"
+                placeholder="Your LeetCode username"
+              />
+              <p className="text-sm text-ink-light mt-1">
+                💡 Add your LeetCode profile to get personalized coding insights
+              </p>
+            </div>
+
+            <div>
+              <label className="block font-medium mb-2">Dream Role</label>
+              <select
+                value={dreamRole}
+                onChange={(e) => setDreamRole(e.target.value)}
+                className="input-comic"
+              >
+                <option value="software-engineer">Software Engineer</option>
+                <option value="data-scientist">Data Scientist</option>
+                <option value="ml-engineer">ML Engineer</option>
+                <option value="backend-developer">Backend Developer</option>
+                <option value="frontend-developer">Frontend Developer</option>
+                <option value="full-stack-developer">Full Stack Developer</option>
+                <option value="devops-engineer">DevOps Engineer</option>
+              </select>
             </div>
 
             <button

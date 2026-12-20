@@ -65,6 +65,59 @@ class ApiService {
     const response = await this.client.post('/profile/generate-roadmap')
     return response.data
   }
+
+  async getLeetCodeProfile() {
+    const response = await this.client.get('/leetcode/profile')
+    return response.data
+  }
+
+  async connectLeetCode(username: string) {
+    const response = await this.client.post('/leetcode/connect', { username })
+    return response.data
+  }
+
+  async syncLeetCode() {
+    const response = await this.client.post('/leetcode/sync')
+    return response.data
+  }
+
+  async disconnectLeetCode() {
+    const response = await this.client.delete('/leetcode/disconnect')
+    return response.data
+  }
+
+  async analyzeLeetCode() {
+    const response = await this.client.post('/leetcode/analyze')
+    return response.data
+  }
+
+  async getLeetCodeTopics() {
+    const response = await this.client.get('/leetcode/topics')
+    return response.data
+  }
+
+  async getLeetCodeAssessment() {
+    const response = await this.client.get('/leetcode/assessment')
+    return response.data
+  }
+
+  async getLeetCodeRoadmap() {
+    const response = await this.client.get('/leetcode/roadmap')
+    return response.data
+  }
+
+  async generateLeetCodeRoadmap() {
+    const response = await this.client.post('/leetcode/roadmap/generate')
+    return response.data
+  }
+
+  async updateLeetCodeProgress(problemSlug: string, completed: boolean) {
+    const response = await this.client.patch('/leetcode/roadmap/progress', {
+      problem_slug: problemSlug,
+      completed,
+    })
+    return response.data
+  }
 }
 
 export default new ApiService()
