@@ -22,8 +22,8 @@ from app.schemas.coding import (
     ProblemTopicResponse, RoadmapProgressResponse, CodingOverviewResponse
 )
 from app.services import (
-    CodeforcesService, GitHubAPIService, GitHubOAuthService,
-    RoadmapGenerationService, CodeforcesAPIError, GitHubAPIError
+    CodeforcesService,
+    RoadmapGenerationService, CodeforcesAPIError
 )
 
 logger = logging.getLogger(__name__)

@@ -1,306 +1,381 @@
 """
-GitHub OAuth and API Service
-Handles GitHub authentication and data retrieval
+GitHub Profile Analysis Service
+
+Fetches and analyzes GitHub profiles using GitHub REST API.
 """
 
-import aiohttp
-import asyncio
-from typing import Dict, List, Optional
-from datetime import datetime
 import logging
-import base64
+import requests
+from typing import Dict, List, Optional, Tuple
+from datetime import datetime, timedelta
+from sqlalchemy.orm import Session
+from uuid import UUID
+from collections import defaultdict
+
+from app.models.career import GitHubAnalysis
 
 logger = logging.getLogger(__name__)
 
-GITHUB_API_BASE = "https://api.github.com"
-GITHUB_OAUTH_AUTHORIZE = "https://github.com/login/oauth/authorize"
-GITHUB_OAUTH_TOKEN = "https://github.com/login/oauth/access_token"
 
-
-class GitHubAPIError(Exception):
-    """Custom exception for GitHub API errors"""
-    pass
-
-
-class GitHubOAuthService:
-    """Service for GitHub OAuth integration"""
+class GitHubService:
+    """Service for GitHub profile analysis"""
     
-    def __init__(self, client_id: str, client_secret: str, redirect_uri: str):
-        self.client_id = client_id
-        self.client_secret = client_secret
-        self.redirect_uri = redirect_uri
+    BASE_URL = "https://api.github.com"
+    TIMEOUT = 10
     
+    @staticmethod
+    def extract_username(input_str: str) -> str:
+        """Extract GitHub username from URL or username string"""
+        input_str = input_str.strip()
+        
+        # If it's a URL, extract username
+        if "github.com/" in input_str:
+            parts = input_str.rstrip('/').split('/')
+            return parts[-1]
+        
+        # Otherwise, treat as username
+        return input_str
     
-    def get_authorize_url(self, state: str = "", scopes: List[str] = None) -> str:
-        """
-        Generate GitHub OAuth authorization URL
-        
-        Args:
-            state: CSRF token for security
-            scopes: List of OAuth scopes requested
-            
-        Returns:
-            Authorization URL
-        """
-        if scopes is None:
-            scopes = ["read:user", "user:email", "public_repo"]
-        
-        scope_string = " ".join(scopes)
-        
-        params = {
-            "client_id": self.client_id,
-            "redirect_uri": self.redirect_uri,
-            "scope": scope_string,
-            "state": state
-        }
-        
-        param_string = "&".join(f"{k}={v}" for k, v in params.items())
-        return f"{GITHUB_OAUTH_AUTHORIZE}?{param_string}"
-    
-    
-    async def exchange_code_for_token(self, code: str) -> Dict:
-        """
-        Exchange authorization code for access token
-        
-        Args:
-            code: Authorization code from GitHub
-            
-        Returns:
-            Token response with access_token and other details
-        """
+    @staticmethod
+    def fetch_user_profile(username: str) -> Optional[Dict]:
+        """Fetch user profile from GitHub API"""
         try:
-            async with aiohttp.ClientSession() as session:
-                url = GITHUB_OAUTH_TOKEN
-                
-                data = {
-                    "client_id": self.client_id,
-                    "client_secret": self.client_secret,
-                    "code": code,
-                    "redirect_uri": self.redirect_uri
+            url = f"{GitHubService.BASE_URL}/users/{username}"
+            response = requests.get(url, timeout=GitHubService.TIMEOUT)
+            
+            if response.status_code == 404:
+                logger.warning(f"GitHub user not found: {username}")
+                return None
+            
+            if response.status_code == 403:
+                logger.error("GitHub API rate limit exceeded")
+                return None
+            
+            response.raise_for_status()
+            return response.json()
+            
+        except requests.RequestException as e:
+            logger.error(f"Error fetching GitHub profile: {str(e)}")
+            return None
+    
+    @staticmethod
+    def fetch_user_repositories(username: str, max_repos: int = 100) -> List[Dict]:
+        """Fetch user repositories"""
+        try:
+            repos = []
+            page = 1
+            per_page = 100
+            
+            while len(repos) < max_repos:
+                url = f"{GitHubService.BASE_URL}/users/{username}/repos"
+                params = {
+                    "per_page": per_page,
+                    "page": page,
+                    "type": "owner",
+                    "sort": "updated"
                 }
                 
-                headers = {"Accept": "application/json"}
+                response = requests.get(url, params=params, timeout=GitHubService.TIMEOUT)
                 
-                async with session.post(url, json=data, headers=headers) as response:
-                    if response.status != 200:
-                        raise GitHubAPIError(f"Token exchange failed: {response.status}")
-                    
-                    result = await response.json()
-                    
-                    if "error" in result:
-                        raise GitHubAPIError(result.get("error_description", "Unknown error"))
-                    
-                    return result
-        except Exception as e:
-            logger.error(f"Error exchanging code for token: {str(e)}")
-            raise GitHubAPIError(str(e))
-    
-    
-    def exchange_code_for_token_sync(self, code: str) -> Dict:
-        """Synchronous wrapper for exchange_code_for_token"""
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        try:
-            return loop.run_until_complete(self.exchange_code_for_token(code))
-        finally:
-            loop.close()
-
-
-class GitHubAPIService:
-    """Service for GitHub API interactions"""
-    
-    def __init__(self, access_token: str):
-        self.access_token = access_token
-        self.headers = {
-            "Authorization": f"Bearer {access_token}",
-            "Accept": "application/vnd.github.v3+json"
-        }
-    
-    
-    async def get_user_profile(self) -> Dict:
-        """
-        Fetch authenticated user's profile
-        
-        Returns:
-            User profile data
-        """
-        try:
-            async with aiohttp.ClientSession() as session:
-                url = f"{GITHUB_API_BASE}/user"
+                if response.status_code != 200:
+                    break
                 
-                async with session.get(url, headers=self.headers) as response:
-                    if response.status != 200:
-                        raise GitHubAPIError(f"Failed to fetch profile: {response.status}")
-                    
-                    return await response.json()
-        except Exception as e:
-            logger.error(f"Error fetching GitHub profile: {str(e)}")
-            raise GitHubAPIError(str(e))
-    
-    
-    async def get_user_repositories(self, per_page: int = 100) -> List[Dict]:
-        """
-        Fetch user's public repositories
-        
-        Args:
-            per_page: Results per page
+                batch = response.json()
+                
+                if not batch:
+                    break
+                
+                repos.extend(batch)
+                page += 1
             
-        Returns:
-            List of repositories
-        """
-        try:
-            async with aiohttp.ClientSession() as session:
-                url = f"{GITHUB_API_BASE}/user/repos"
-                
-                repos = []
-                page = 1
-                
-                while True:
-                    params = {
-                        "per_page": per_page,
-                        "page": page,
-                        "sort": "updated",
-                        "direction": "desc"
-                    }
-                    
-                    async with session.get(url, headers=self.headers, params=params) as response:
-                        if response.status != 200:
-                            break
-                        
-                        data = await response.json()
-                        
-                        if not data:
-                            break
-                        
-                        repos.extend(data)
-                        
-                        # Stop if we've fetched enough or reached API limit
-                        if len(data) < per_page or len(repos) >= 300:
-                            break
-                        
-                        page += 1
-                
-                return repos
-        except Exception as e:
-            logger.error(f"Error fetching GitHub repositories: {str(e)}")
-            raise GitHubAPIError(str(e))
-    
-    
-    async def get_repository_languages(self, repo_full_name: str) -> Dict[str, int]:
-        """
-        Fetch programming languages used in a repository
-        
-        Args:
-            repo_full_name: Repository full name (owner/name)
+            return repos[:max_repos]
             
-        Returns:
-            Dictionary of languages and byte counts
-        """
+        except requests.RequestException as e:
+            logger.error(f"Error fetching repositories: {str(e)}")
+            return []
+    
+    @staticmethod
+    def fetch_repository_languages(owner: str, repo: str) -> Dict[str, int]:
+        """Fetch language breakdown for a specific repository"""
         try:
-            async with aiohttp.ClientSession() as session:
-                url = f"{GITHUB_API_BASE}/repos/{repo_full_name}/languages"
-                
-                async with session.get(url, headers=self.headers) as response:
-                    if response.status == 204:  # No content
-                        return {}
-                    
-                    if response.status != 200:
-                        return {}
-                    
-                    return await response.json()
-        except Exception as e:
-            logger.error(f"Error fetching repository languages: {str(e)}")
+            url = f"{GitHubService.BASE_URL}/repos/{owner}/{repo}/languages"
+            response = requests.get(url, timeout=GitHubService.TIMEOUT)
+            
+            if response.status_code == 200:
+                return response.json()
+            
+            return {}
+            
+        except requests.RequestException as e:
+            logger.error(f"Error fetching languages for {owner}/{repo}: {str(e)}")
             return {}
     
-    
-    async def get_repository_commits_count(self, repo_full_name: str) -> int:
+    @staticmethod
+    def analyze_language_distribution(repositories: List[Dict]) -> Tuple[Dict[str, float], str, int]:
         """
-        Fetch total commit count for a repository
+        Analyze language distribution across all repositories
+        Returns: (distribution_dict, primary_language, total_languages)
+        """
+        language_bytes = defaultdict(int)
         
-        Args:
-            repo_full_name: Repository full name
+        for repo in repositories:
+            if repo.get('fork'):
+                continue  # Skip forked repos for language analysis
             
-        Returns:
-            Commit count
-        """
-        try:
-            async with aiohttp.ClientSession() as session:
-                url = f"{GITHUB_API_BASE}/repos/{repo_full_name}"
-                
-                async with session.get(url, headers=self.headers) as response:
-                    if response.status != 200:
-                        return 0
-                    
-                    data = await response.json()
-                    return data.get("size", 0)  # Size is in KB but gives us commit info
-        except Exception as e:
-            logger.error(f"Error fetching commit count: {str(e)}")
-            return 0
-    
-    
-    async def get_user_contributions_summary(self) -> Dict:
-        """
-        Get user's contribution summary
+            owner = repo['owner']['login']
+            repo_name = repo['name']
+            
+            languages = GitHubService.fetch_repository_languages(owner, repo_name)
+            
+            for lang, bytes_count in languages.items():
+                language_bytes[lang] += bytes_count
         
-        Returns:
-            Summary of user activity
+        # Calculate percentages
+        total_bytes = sum(language_bytes.values())
+        
+        if total_bytes == 0:
+            return {}, None, 0
+        
+        distribution = {
+            lang: round((bytes_count / total_bytes) * 100, 2)
+            for lang, bytes_count in language_bytes.items()
+        }
+        
+        # Sort by percentage
+        sorted_distribution = dict(sorted(distribution.items(), key=lambda x: x[1], reverse=True))
+        
+        # Primary language
+        primary_language = list(sorted_distribution.keys())[0] if sorted_distribution else None
+        
+        return sorted_distribution, primary_language, len(sorted_distribution)
+    
+    @staticmethod
+    def calculate_documentation_score(repositories: List[Dict]) -> float:
+        """Calculate documentation quality score"""
+        if not repositories:
+            return 0.0
+        
+        total_repos = len(repositories)
+        repos_with_readme = 0
+        repos_with_description = 0
+        repos_with_topics = 0
+        
+        for repo in repositories:
+            # Check description
+            if repo.get('description'):
+                repos_with_description += 1
+            
+            # Check topics
+            if repo.get('topics') and len(repo.get('topics', [])) > 0:
+                repos_with_topics += 1
+            
+            # Note: We can't check README without additional API calls
+            # We'll estimate based on description + topics
+        
+        # Score calculation
+        description_score = (repos_with_description / total_repos) * 50
+        topics_score = (repos_with_topics / total_repos) * 50
+        
+        return round(description_score + topics_score, 2)
+    
+    @staticmethod
+    def analyze_contribution_patterns(repositories: List[Dict]) -> Dict:
+        """Analyze contribution patterns from repository data"""
+        if not repositories:
+            return {
+                "last_commit_date": None,
+                "is_active": False,
+                "account_age_days": 0
+            }
+        
+        # Find most recent push
+        recent_pushes = [
+            datetime.strptime(repo['pushed_at'], "%Y-%m-%dT%H:%M:%SZ")
+            for repo in repositories
+            if repo.get('pushed_at')
+        ]
+        
+        last_commit_date = max(recent_pushes) if recent_pushes else None
+        
+        # Check if active (committed in last 30 days)
+        is_active = False
+        if last_commit_date:
+            days_since_last_commit = (datetime.utcnow() - last_commit_date).days
+            is_active = days_since_last_commit <= 30
+        
+        # Account age (from first repo creation)
+        created_dates = [
+            datetime.strptime(repo['created_at'], "%Y-%m-%dT%H:%M:%SZ")
+            for repo in repositories
+            if repo.get('created_at')
+        ]
+        
+        account_age_days = 0
+        if created_dates:
+            oldest_date = min(created_dates)
+            account_age_days = (datetime.utcnow() - oldest_date).days
+        
+        return {
+            "last_commit_date": last_commit_date,
+            "is_active": is_active,
+            "account_age_days": account_age_days
+        }
+    
+    @staticmethod
+    def get_top_repositories(repositories: List[Dict], limit: int = 5) -> List[Dict]:
+        """Get top repositories by stars and activity"""
+        # Filter out forks
+        original_repos = [r for r in repositories if not r.get('fork', False)]
+        
+        # Sort by stars, then by recent activity
+        sorted_repos = sorted(
+            original_repos,
+            key=lambda r: (r.get('stargazers_count', 0), r.get('updated_at', '')),
+            reverse=True
+        )
+        
+        top_repos = []
+        for repo in sorted_repos[:limit]:
+            top_repos.append({
+                "name": repo['name'],
+                "description": repo.get('description', ''),
+                "language": repo.get('language', 'Unknown'),
+                "stars": repo.get('stargazers_count', 0),
+                "forks": repo.get('forks_count', 0),
+                "url": repo['html_url'],
+                "topics": repo.get('topics', []),
+                "updated_at": repo.get('updated_at')
+            })
+        
+        return top_repos
+    
+    @staticmethod
+    def connect_and_analyze(db: Session, user_id: UUID, github_input: str) -> Dict:
         """
+        Connect GitHub profile and perform comprehensive analysis
+        """
+        # Extract username
+        username = GitHubService.extract_username(github_input)
+        
+        # Check if already connected
+        existing = db.query(GitHubAnalysis).filter(
+            GitHubAnalysis.user_id == user_id
+        ).first()
+        
+        if existing:
+            # Update existing
+            analysis = existing
+            analysis.sync_status = "syncing"
+            analysis.github_username = username
+        else:
+            # Create new
+            analysis = GitHubAnalysis(
+                user_id=user_id,
+                github_username=username,
+                sync_status="syncing"
+            )
+            db.add(analysis)
+        
+        db.commit()
+        
         try:
-            profile = await self.get_user_profile()
-            repos = await self.get_user_repositories()
+            # Fetch user profile
+            profile = GitHubService.fetch_user_profile(username)
             
-            total_stars = sum(repo.get("stargazers_count", 0) for repo in repos)
-            total_forks = sum(repo.get("forks_count", 0) for repo in repos)
+            if not profile:
+                analysis.sync_status = "failed"
+                analysis.sync_error = "GitHub profile not found or API rate limit exceeded"
+                db.commit()
+                return {
+                    "success": False,
+                    "error": "GitHub profile not found or API error"
+                }
             
-            languages = {}
-            for repo in repos:
-                if not repo.get("fork"):
-                    lang = repo.get("language")
-                    if lang:
-                        languages[lang] = languages.get(lang, 0) + 1
+            # Fetch repositories
+            repositories = GitHubService.fetch_user_repositories(username)
+            
+            # Analyze language distribution
+            lang_dist, primary_lang, total_langs = GitHubService.analyze_language_distribution(repositories)
+            
+            # Calculate documentation score
+            doc_score = GitHubService.calculate_documentation_score(repositories)
+            
+            # Analyze contribution patterns
+            contrib_data = GitHubService.analyze_contribution_patterns(repositories)
+            
+            # Get top repositories
+            top_repos = GitHubService.get_top_repositories(repositories)
+            
+            # Count repository types
+            original_repos = sum(1 for r in repositories if not r.get('fork', False))
+            forked_repos = sum(1 for r in repositories if r.get('fork', False))
+            
+            # Update analysis record
+            analysis.github_id = profile.get('id')
+            analysis.profile_url = profile.get('html_url')
+            analysis.avatar_url = profile.get('avatar_url')
+            
+            analysis.public_repos = profile.get('public_repos', 0)
+            analysis.total_stars = sum(r.get('stargazers_count', 0) for r in repositories)
+            analysis.followers = profile.get('followers', 0)
+            analysis.following = profile.get('following', 0)
+            
+            analysis.active_repos = len(repositories)
+            analysis.original_repos = original_repos
+            analysis.forked_repos = forked_repos
+            
+            analysis.language_distribution = lang_dist
+            analysis.primary_language = primary_lang
+            analysis.total_languages = total_langs
+            
+            analysis.documentation_score = doc_score
+            analysis.repos_with_description = sum(1 for r in repositories if r.get('description'))
+            analysis.repos_with_topics = sum(1 for r in repositories if r.get('topics'))
+            
+            analysis.last_commit_date = contrib_data['last_commit_date']
+            analysis.is_active = contrib_data['is_active']
+            analysis.account_age_days = contrib_data['account_age_days']
+            
+            analysis.top_repositories = top_repos
+            
+            analysis.sync_status = "success"
+            analysis.sync_error = None
+            analysis.last_synced_at = datetime.utcnow()
+            
+            db.commit()
+            db.refresh(analysis)
             
             return {
-                "total_repositories": profile.get("public_repos", 0),
-                "total_stars": total_stars,
-                "total_forks": total_forks,
-                "followers": profile.get("followers", 0),
-                "following": profile.get("following", 0),
-                "primary_languages": sorted(languages.items(), key=lambda x: x[1], reverse=True)[:5]
+                "success": True,
+                "analysis": analysis
             }
+            
         except Exception as e:
-            logger.error(f"Error getting contributions summary: {str(e)}")
-            raise GitHubAPIError(str(e))
-
-
-# Wrapper functions for sync context
-def get_user_profile_sync(access_token: str) -> Dict:
-    """Synchronous wrapper for get_user_profile"""
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        service = GitHubAPIService(access_token)
-        return loop.run_until_complete(service.get_user_profile())
-    finally:
-        loop.close()
-
-
-def get_user_repositories_sync(access_token: str) -> List[Dict]:
-    """Synchronous wrapper for get_user_repositories"""
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        service = GitHubAPIService(access_token)
-        return loop.run_until_complete(service.get_user_repositories())
-    finally:
-        loop.close()
-
-
-def get_user_contributions_summary_sync(access_token: str) -> Dict:
-    """Synchronous wrapper for get_user_contributions_summary"""
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        service = GitHubAPIService(access_token)
-        return loop.run_until_complete(service.get_user_contributions_summary())
-    finally:
-        loop.close()
+            logger.error(f"Error analyzing GitHub profile: {str(e)}")
+            analysis.sync_status = "failed"
+            analysis.sync_error = str(e)
+            db.commit()
+            
+            return {
+                "success": False,
+                "error": f"Analysis failed: {str(e)}"
+            }
+    
+    @staticmethod
+    def get_analysis(db: Session, user_id: UUID) -> Optional[GitHubAnalysis]:
+        """Get GitHub analysis for user"""
+        return db.query(GitHubAnalysis).filter(
+            GitHubAnalysis.user_id == user_id
+        ).order_by(GitHubAnalysis.created_at.desc()).first()
+    
+    @staticmethod
+    def disconnect_profile(db: Session, user_id: UUID) -> bool:
+        """Disconnect GitHub profile"""
+        analysis = GitHubService.get_analysis(db, user_id)
+        
+        if analysis:
+            db.delete(analysis)
+            db.commit()
+            return True
+        
+        return False

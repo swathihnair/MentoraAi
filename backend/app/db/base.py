@@ -13,7 +13,7 @@ from app.models.quiz import Quiz, QuizAttempt, QuizQuestion
 from app.models.coding import CodingActivity, Skill
 from app.models.resume import Resume, ResumeAnalysis
 from app.models.ats_analysis import ATSAnalysis, ATSSuggestion, CorrectedResume
-from app.models.career import Certificate, Interview, CareerRecommendation
+from app.models.career import CareerReadinessProfile, GitHubAnalysis, RoleRequirement, ImprovementRoadmap, CareerReadinessHistory
 from app.models.notification import Notification
 from app.models.academic import SemesterGradeCard, SemesterCourseGrade
 

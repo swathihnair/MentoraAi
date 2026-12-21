@@ -14,7 +14,7 @@ export default function Dashboard() {
     { title: 'Ask AI Tutor', path: '/tutor', icon: BookOpen, color: 'bg-cobalt' },
     { title: 'Study Materials', path: '/study-hub', icon: BookOpen, color: 'bg-teal' },
     { title: 'View Planner', path: '/planner', icon: Calendar, color: 'bg-mustard' },
-    { title: 'Practice Coding', path: '/coding', icon: Code, color: 'bg-tomato' }
+    { title: 'Practice Coding', path: '/leetcode-analysis', icon: Code, color: 'bg-tomato' }
   ]
 
   return (

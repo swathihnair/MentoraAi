@@ -1,306 +1,409 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+"""
+Career Readiness API Endpoints
+"""
+
+import logging
+from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
+from pydantic import BaseModel
 from uuid import UUID
+from datetime import datetime
 
 from app.core.security import get_current_user
 from app.db.session import get_db
 from app.models.user import User
-from app.models.career import Certificate, Interview, CareerRecommendation
-from app.models.resume import Resume, ResumeAnalysis
-from app.schemas.career import (
-    CertificateCreate,
-    CertificateResponse,
-    InterviewCreate,
-    InterviewResponse,
-    CareerRecommendationResponse
-)
+from app.models.career import CareerReadinessProfile, GitHubAnalysis, ImprovementRoadmap
+from app.services.github_service import GitHubService
+from app.services.career_readiness_engine import CareerReadinessEngine
+from app.services.improvement_roadmap_generator import ImprovementRoadmapGenerator
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-# ===== CERTIFICATES =====
+# ===== REQUEST/RESPONSE MODELS =====
 
-@router.post("/certificates", response_model=CertificateResponse)
-def add_certificate(
-    cert: CertificateCreate,
+class ConnectGitHubRequest(BaseModel):
+    github_username: str
+
+
+class UpdateRoleRequest(BaseModel):
+    dream_role: str
+
+
+class GitHubAnalysisResponse(BaseModel):
+    github_username: str
+    profile_url: Optional[str]
+    public_repos: int
+    original_repos: int
+    total_stars: int
+    language_distribution: dict
+    primary_language: Optional[str]
+    total_languages: int
+    documentation_score: float
+    is_active: bool
+    last_synced_at: Optional[datetime]
+    
+    class Config:
+        from_attributes = True
+
+
+class CareerReadinessResponse(BaseModel):
+    overall_score: float
+    leetcode_score: float
+    github_score: float
+    readiness_level: str
+    dream_role: str
+    last_analyzed_at: Optional[datetime]
+    
+    class Config:
+        from_attributes = True
+
+
+# ===== GITHUB ENDPOINTS =====
+
+@router.post("/github/connect", status_code=status.HTTP_201_CREATED)
+async def connect_github_profile(
+    request: ConnectGitHubRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Add a certificate"""
-    db_cert = Certificate(
-        user_id=current_user.id,
-        **cert.model_dump()
-    )
-    db.add(db_cert)
-    db.commit()
-    db.refresh(db_cert)
-    return CertificateResponse.model_validate(db_cert)
+    """
+    Connect and analyze GitHub profile
+    """
+    try:
+        result = GitHubService.connect_and_analyze(
+            db,
+            current_user.id,
+            request.github_username
+        )
+        
+        if not result['success']:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=result['error']
+            )
+        
+        return {
+            "message": "GitHub profile connected and analyzed successfully",
+            "analysis": GitHubAnalysisResponse.from_orm(result['analysis'])
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error connecting GitHub profile: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to connect GitHub profile"
+        )
 
 
-@router.get("/certificates", response_model=List[CertificateResponse])
-def get_certificates(
+@router.get("/github/profile")
+async def get_github_profile(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Get all certificates"""
-    certs = db.query(Certificate).filter(Certificate.user_id == current_user.id).all()
-    return [CertificateResponse.model_validate(c) for c in certs]
-
-
-@router.delete("/certificates/{cert_id}")
-def delete_certificate(
-    cert_id: UUID,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """Delete certificate"""
-    cert = db.query(Certificate).filter(
-        Certificate.id == cert_id,
-        Certificate.user_id == current_user.id
-    ).first()
+    """
+    Get connected GitHub profile analysis
+    """
+    analysis = GitHubService.get_analysis(db, current_user.id)
     
-    if not cert:
-        raise HTTPException(status_code=404, detail="Certificate not found")
-    
-    db.delete(cert)
-    db.commit()
-    return {"message": "Certificate deleted"}
-
-
-# ===== INTERVIEWS =====
-
-@router.post("/interviews", response_model=InterviewResponse)
-def create_interview(
-    interview: InterviewCreate,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """Create an interview session"""
-    db_interview = Interview(
-        user_id=current_user.id,
-        **interview.model_dump()
-    )
-    db.add(db_interview)
-    db.commit()
-    db.refresh(db_interview)
-    return InterviewResponse.model_validate(db_interview)
-
-
-@router.get("/interviews", response_model=List[InterviewResponse])
-def get_interviews(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-    interview_type: str = None
-):
-    """Get interviews (optionally filtered by type)"""
-    query = db.query(Interview).filter(Interview.user_id == current_user.id)
-    
-    if interview_type:
-        query = query.filter(Interview.interview_type == interview_type)
-    
-    interviews = query.all()
-    return [InterviewResponse.model_validate(i) for i in interviews]
-
-
-@router.get("/interviews/{interview_id}", response_model=InterviewResponse)
-def get_interview(
-    interview_id: UUID,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """Get specific interview"""
-    interview = db.query(Interview).filter(
-        Interview.id == interview_id,
-        Interview.user_id == current_user.id
-    ).first()
-    
-    if not interview:
-        raise HTTPException(status_code=404, detail="Interview not found")
-    
-    return InterviewResponse.model_validate(interview)
-
-
-# ===== RECOMMENDATIONS =====
-
-@router.get("/recommendations", response_model=List[CareerRecommendationResponse])
-def get_recommendations(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-    rec_type: str = None,
-    limit: int = 20
-):
-    """Get career recommendations"""
-    query = db.query(CareerRecommendation).filter(
-        CareerRecommendation.user_id == current_user.id
-    )
-    
-    if rec_type:
-        query = query.filter(CareerRecommendation.recommendation_type == rec_type)
-    
-    recommendations = query.order_by(
-        CareerRecommendation.relevance_score.desc()
-    ).limit(limit).all()
-    
-    return [CareerRecommendationResponse.model_validate(r) for r in recommendations]
-
-
-@router.post("/recommendations/{rec_id}/status")
-def update_recommendation_status(
-    rec_id: UUID,
-    status: str,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """Update recommendation status (viewed, saved, applied, dismissed)"""
-    recommendation = db.query(CareerRecommendation).filter(
-        CareerRecommendation.id == rec_id,
-        CareerRecommendation.user_id == current_user.id
-    ).first()
-    
-    if not recommendation:
-        raise HTTPException(status_code=404, detail="Recommendation not found")
-    
-    recommendation.status = status
-    db.commit()
-    
-    return {"message": f"Status updated to {status}"}
-
-
-# ===== RESUME ANALYSIS =====
-
-@router.get("/resumes", response_model=List)
-def get_resumes(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """Get all resumes"""
-    resumes = db.query(Resume).filter(Resume.user_id == current_user.id).all()
-    return resumes
-
-
-@router.post("/resumes/analyze")
-def analyze_resume(
-    resume_id: UUID,
-    job_description: str = None,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """Analyze resume for ATS compatibility"""
-    resume = db.query(Resume).filter(
-        Resume.id == resume_id,
-        Resume.user_id == current_user.id
-    ).first()
-    
-    if not resume:
-        raise HTTPException(status_code=404, detail="Resume not found")
-    
-    # Placeholder analysis logic
-    analysis = ResumeAnalysis(
-        resume_id=resume_id,
-        target_role="Software Engineer",
-        job_description=job_description,
-        ats_score=75.5,
-        overall_score=78.0,
-        strengths=["Clear structure", "Good technical skills"],
-        weaknesses=["Missing metrics", "Weak action verbs"],
-        recommendations=["Add more quantifiable achievements", "Include metrics"],
-        missing_skills=["Cloud deployment", "Docker"],
-        keyword_match={"Python": "matched", "React": "missing"}
-    )
-    
-    db.add(analysis)
-    db.commit()
-    db.refresh(analysis)
+    if not analysis:
+        return {"connected": False}
     
     return {
-        "ats_score": analysis.ats_score,
-        "overall_score": analysis.overall_score,
-        "strengths": analysis.strengths,
-        "weaknesses": analysis.weaknesses,
-        "recommendations": analysis.recommendations,
-        "missing_skills": analysis.missing_skills
+        "connected": True,
+        "analysis": GitHubAnalysisResponse.from_orm(analysis)
     }
 
 
-# ===== SKILL GAP ANALYSIS =====
-
-@router.post("/skill-gap-analysis")
-def analyze_skill_gap(
-    target_role: str,
+@router.post("/github/sync")
+async def sync_github_profile(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Analyze skill gaps for a target role"""
-    from app.models.coding import Skill
+    """
+    Refresh GitHub profile analysis
+    """
+    analysis = GitHubService.get_analysis(db, current_user.id)
     
-    # Get user's current skills
-    user_skills = db.query(Skill).filter(Skill.user_id == current_user.id).all()
-    user_skill_names = {s.name.lower() for s in user_skills}
+    if not analysis:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No GitHub profile connected"
+        )
     
-    # Define role requirements (simplified)
-    role_requirements = {
-        "Software Engineer": ["Python", "JavaScript", "SQL", "Git", "API Design"],
-        "Data Scientist": ["Python", "SQL", "Machine Learning", "Statistics", "Tableau"],
-        "DevOps Engineer": ["Docker", "Kubernetes", "CI/CD", "AWS", "Linux"],
-        "Product Manager": ["Communication", "Analytics", "Market Research", "Roadmapping"],
-    }
+    # Re-analyze with existing username
+    result = GitHubService.connect_and_analyze(
+        db,
+        current_user.id,
+        analysis.github_username
+    )
     
-    required_skills = role_requirements.get(target_role, [])
-    missing_skills = [s for s in required_skills if s.lower() not in user_skill_names]
-    acquired_skills = [s for s in required_skills if s.lower() in user_skill_names]
-    
-    readiness_score = round((len(acquired_skills) / len(required_skills) * 100) if required_skills else 0, 1)
+    if not result['success']:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=result['error']
+        )
     
     return {
-        "target_role": target_role,
-        "acquired_skills": acquired_skills,
-        "missing_skills": missing_skills,
-        "readiness_score": readiness_score,
-        "recommendations": [f"Learn {skill}" for skill in missing_skills]
+        "message": "GitHub profile synced successfully",
+        "analysis": GitHubAnalysisResponse.from_orm(result['analysis'])
     }
 
 
-# ===== PLACEMENT READINESS =====
-
-@router.get("/placement-readiness-score")
-def get_placement_readiness(
+@router.delete("/github/disconnect")
+async def disconnect_github_profile(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Calculate overall placement readiness score"""
-    from app.models.coding import Skill
+    """
+    Disconnect GitHub profile
+    """
+    success = GitHubService.disconnect_profile(db, current_user.id)
     
-    skills = db.query(Skill).filter(Skill.user_id == current_user.id).count()
-    certificates = db.query(Certificate).filter(Certificate.user_id == current_user.id).count()
-    resumes = db.query(Resume).filter(Resume.user_id == current_user.id).count()
-    interviews = db.query(Interview).filter(Interview.user_id == current_user.id).count()
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No GitHub profile connected"
+        )
     
-    # Calculate score components
-    skills_score = min(skills * 5, 25)  # Max 25
-    certs_score = min(certificates * 10, 20)  # Max 20
-    resume_score = 20 if resumes > 0 else 0  # Max 20
-    interview_score = min(interviews * 5, 35)  # Max 35
+    return {"message": "GitHub profile disconnected successfully"}
+
+
+# ===== CAREER READINESS ENDPOINTS =====
+
+@router.post("/analyze")
+async def analyze_career_readiness(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Run complete career readiness analysis
+    """
+    # Check if user has dream_role set
+    # For now, default to software-engineer if not set
+    dream_role = getattr(current_user, 'dream_role', 'software-engineer')
     
-    total_score = skills_score + certs_score + resume_score + interview_score
+    # Check if profile exists, use existing dream_role
+    existing_profile = db.query(CareerReadinessProfile).filter(
+        CareerReadinessProfile.user_id == current_user.id
+    ).first()
+    
+    if existing_profile:
+        dream_role = existing_profile.dream_role
+    
+    try:
+        # Calculate readiness
+        result = CareerReadinessEngine.calculate_overall_readiness(
+            db,
+            current_user.id,
+            dream_role
+        )
+        
+        if not result['success']:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=result['error']
+            )
+        
+        # Generate roadmap
+        roadmap_result = ImprovementRoadmapGenerator.generate_roadmap(
+            db,
+            current_user.id,
+            result
+        )
+        
+        return {
+            "message": "Career readiness analysis completed",
+            "readiness": {
+                "overall_score": result['overall_score'],
+                "leetcode_score": result['leetcode_score'],
+                "github_score": result['github_score'],
+                "readiness_level": result['readiness_level'],
+                "role_display_name": result['role_display_name']
+            },
+            "details": result['details'],
+            "roadmap_generated": roadmap_result['success']
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error analyzing career readiness: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to analyze career readiness: {str(e)}"
+        )
+
+
+@router.get("/readiness")
+async def get_career_readiness(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get current career readiness profile
+    """
+    profile = db.query(CareerReadinessProfile).filter(
+        CareerReadinessProfile.user_id == current_user.id
+    ).first()
+    
+    if not profile:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No career readiness analysis found. Please run analysis first."
+        )
+    
+    # Get role display name
+    role_requirements = CareerReadinessEngine.get_role_requirements(profile.dream_role)
+    role_display_name = role_requirements['display_name'] if role_requirements else profile.dream_role
     
     return {
-        "overall_readiness_score": total_score,
-        "skills_score": skills_score,
-        "certificates_score": certs_score,
-        "resume_score": resume_score,
-        "interview_practice_score": interview_score,
-        "next_steps": get_next_steps_for_placement(total_score)
+        "overall_score": profile.overall_readiness_score,
+        "leetcode_score": profile.leetcode_readiness_score,
+        "github_score": profile.github_readiness_score,
+        "readiness_level": profile.readiness_level,
+        "dream_role": profile.dream_role,
+        "role_display_name": role_display_name,
+        "last_analyzed_at": profile.last_analyzed_at,
+        "analysis_count": profile.analysis_count
     }
 
 
-def get_next_steps_for_placement(score: float) -> List[str]:
-    """Get recommendations based on readiness score"""
-    if score < 30:
-        return ["Build core skills", "Create a resume", "Get first certificate"]
-    elif score < 50:
-        return ["Add more skills", "Practice interviews", "Build projects"]
-    elif score < 70:
-        return ["Practice technical interviews", "Improve resume", "Target specific companies"]
+@router.get("/roadmap")
+async def get_improvement_roadmap(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get personalized improvement roadmap
+    """
+    roadmap = ImprovementRoadmapGenerator.get_roadmap(db, current_user.id)
+    
+    if not roadmap:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No improvement roadmap found. Please run analysis first."
+        )
+    
+    return {
+        "target_role": roadmap.target_role,
+        "current_score": roadmap.current_readiness_score,
+        "target_score": roadmap.target_readiness_score,
+        "skill_gaps": roadmap.skill_gaps,
+        "strengths": roadmap.strength_areas,
+        "missing_languages": roadmap.missing_languages,
+        "weak_languages": roadmap.weak_languages,
+        "weak_dsa_topics": roadmap.weak_dsa_topics,
+        "missing_dsa_topics": roadmap.missing_dsa_topics,
+        "github_recommendations": roadmap.github_recommendations,
+        "immediate_actions": roadmap.immediate_actions,
+        "short_term_actions": roadmap.short_term_actions,
+        "long_term_actions": roadmap.long_term_actions,
+        "overall_summary": roadmap.overall_summary,
+        "estimated_weeks": roadmap.estimated_weeks,
+        "weekly_hours_required": roadmap.weekly_hours_required,
+        "created_at": roadmap.created_at
+    }
+
+
+@router.put("/role")
+async def update_dream_role(
+    request: UpdateRoleRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Update dream role and trigger re-analysis
+    """
+    # Validate role
+    role_requirements = CareerReadinessEngine.get_role_requirements(request.dream_role)
+    
+    if not role_requirements:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid role: {request.dream_role}"
+        )
+    
+    # Update or create profile
+    profile = db.query(CareerReadinessProfile).filter(
+        CareerReadinessProfile.user_id == current_user.id
+    ).first()
+    
+    if not profile:
+        profile = CareerReadinessProfile(
+            user_id=current_user.id,
+            dream_role=request.dream_role
+        )
+        db.add(profile)
     else:
-        return ["Network with companies", "Apply to jobs", "Negotiate offers"]
+        profile.dream_role = request.dream_role
+    
+    db.commit()
+    
+    return {
+        "message": "Dream role updated successfully",
+        "dream_role": request.dream_role,
+        "role_display_name": role_requirements['display_name']
+    }
+
+
+@router.get("/roles")
+async def get_available_roles():
+    """
+    Get list of available career roles
+    """
+    roles = CareerReadinessEngine.get_available_roles()
+    return {"roles": roles}
+
+
+@router.get("/summary")
+async def get_complete_summary(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get complete career readiness summary
+    """
+    # Get profile
+    profile = db.query(CareerReadinessProfile).filter(
+        CareerReadinessProfile.user_id == current_user.id
+    ).first()
+    
+    # Get GitHub analysis
+    github = GitHubService.get_analysis(db, current_user.id)
+    
+    # Get roadmap
+    roadmap = ImprovementRoadmapGenerator.get_roadmap(db, current_user.id)
+    
+    # Get role info
+    role_requirements = None
+    role_display_name = None
+    if profile:
+        role_requirements = CareerReadinessEngine.get_role_requirements(profile.dream_role)
+        role_display_name = role_requirements['display_name'] if role_requirements else profile.dream_role
+    
+    return {
+        "has_profile": profile is not None,
+        "has_github": github is not None,
+        "has_roadmap": roadmap is not None,
+        "readiness": {
+            "overall_score": profile.overall_readiness_score if profile else 0,
+            "leetcode_score": profile.leetcode_readiness_score if profile else 0,
+            "github_score": profile.github_readiness_score if profile else 0,
+            "readiness_level": profile.readiness_level if profile else "not_ready",
+            "dream_role": profile.dream_role if profile else "software-engineer",
+            "role_display_name": role_display_name,
+            "last_analyzed_at": profile.last_analyzed_at if profile else None
+        } if profile else None,
+        "github": GitHubAnalysisResponse.from_orm(github) if github else None,
+        "roadmap_summary": {
+            "estimated_weeks": roadmap.estimated_weeks,
+            "immediate_actions_count": len(roadmap.immediate_actions or []),
+            "total_skill_gaps": len(roadmap.skill_gaps or [])
+        } if roadmap else None
+    }

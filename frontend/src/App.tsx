@@ -12,6 +12,7 @@ import StudyPlanner from './pages/StudyPlanner'
 import CareerHub from './pages/CareerHub'
 import ATSAnalyzer from './pages/ATSAnalyzer'
 import LeetCodeAnalysis from './pages/LeetCodeAnalysis'
+import CareerReadiness from './pages/CareerReadiness'
 import Profile from './pages/Profile'
 import Settings from './pages/Settings'
 import Layout from './components/Layout'
@@ -49,6 +50,7 @@ function App() {
         <Route path="/career" element={<CareerHub />} />
         <Route path="/ats-analyzer" element={<ATSAnalyzer />} />
         <Route path="/leetcode-analysis" element={<LeetCodeAnalysis />} />
+        <Route path="/career-readiness" element={<CareerReadiness />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/settings" element={<Settings />} />
       </Route>

@@ -250,6 +250,26 @@ export default function CareerHub() {
         </div>
       </Link>
 
+      {/* Career Readiness Quick Link */}
+      <Link to="/career-readiness" className="block">
+        <div className="comic-panel p-6 bg-gradient-to-r from-tomato/10 to-mustard/10 hover:shadow-comic transition-all border-2 border-tomato">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className="w-16 h-16 bg-tomato rounded-lg flex items-center justify-center">
+                <TrendingUp size={32} className="text-paper" />
+              </div>
+              <div>
+                <h3 className="font-comic text-2xl text-tomato mb-1">Career Readiness Assessment</h3>
+                <p className="text-ink-light">Analyze LeetCode + GitHub profiles for job readiness and get personalized roadmap</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 px-4 py-2 bg-tomato text-paper rounded-lg font-comic">
+              Check Readiness →
+            </div>
+          </div>
+        </div>
+      </Link>
+
       {/* Tab Navigation */}
       <div className="flex gap-2 border-b-4 border-ink overflow-x-auto">
         {(['certificates', 'interviews', 'recommendations', 'readiness'] as const).map(tab => (
