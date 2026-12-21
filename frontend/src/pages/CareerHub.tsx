@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Briefcase, Plus, Trash2, Award, TrendingUp, Code } from 'lucide-react'
+import { Briefcase, Plus, Trash2, Award, TrendingUp, Code, Github, Code2, Target, ArrowRight, CheckCircle2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 interface Certificate {
@@ -568,74 +568,85 @@ export default function CareerHub() {
       {/* Readiness Tab */}
       {activeTab === 'readiness' && (
         <div className="space-y-6">
-          <div className="comic-panel p-6 bg-cobalt text-paper text-center">
-            <p className="font-comic text-lg mb-2">Overall Placement Readiness</p>
-            <p className="text-6xl font-comic font-bold">{placementReadiness.overall_score}%</p>
-            <p className="text-sm mt-2">You're doing great! Keep building your skills.</p>
+          {/* Redirect to Career Readiness Assessment */}
+          <div className="comic-panel p-8 text-center bg-gradient-to-r from-tomato/10 to-mustard/10">
+            <TrendingUp className="w-20 h-20 mx-auto mb-4 text-tomato" />
+            <h2 className="font-comic text-3xl mb-3">Career Readiness Assessment</h2>
+            <p className="text-ink-light mb-6 max-w-2xl mx-auto">
+              Get a comprehensive analysis of your job readiness by combining your LeetCode coding skills and GitHub project portfolio.
+              Receive personalized recommendations tailored to your dream role.
+            </p>
+            
+            <Link to="/career-readiness" className="btn-primary btn-lg inline-flex items-center gap-2">
+              <TrendingUp size={24} />
+              Go to Career Readiness Assessment
+              <ArrowRight size={20} />
+            </Link>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="comic-panel p-4 bg-blue-100 text-center border-2 border-blue-500">
-              <p className="font-bold text-blue-700">{placementReadiness.skills_score}</p>
-              <p className="text-xs font-comic">Skills</p>
+          {/* Quick Preview */}
+          <div className="grid md:grid-cols-3 gap-4">
+            <div className="comic-panel p-6 text-center">
+              <Code2 className="w-12 h-12 mx-auto mb-3 text-teal" />
+              <h3 className="font-bold mb-2">LeetCode Analysis</h3>
+              <p className="text-sm text-ink-light">
+                Evaluate your problem-solving skills and DSA topic coverage
+              </p>
             </div>
-            <div className="comic-panel p-4 bg-yellow-100 text-center border-2 border-yellow-500">
-              <p className="font-bold text-yellow-700">{placementReadiness.certificates_score}</p>
-              <p className="text-xs font-comic">Certs</p>
+            
+            <div className="comic-panel p-6 text-center">
+              <Github className="w-12 h-12 mx-auto mb-3 text-mustard" />
+              <h3 className="font-bold mb-2">GitHub Analysis</h3>
+              <p className="text-sm text-ink-light">
+                Assess your projects, language proficiency, and contribution patterns
+              </p>
             </div>
-            <div className="comic-panel p-4 bg-green-100 text-center border-2 border-green-500">
-              <p className="font-bold text-green-700">{placementReadiness.resume_score}</p>
-              <p className="text-xs font-comic">Resume</p>
-            </div>
-            <div className="comic-panel p-4 bg-purple-100 text-center border-2 border-purple-500">
-              <p className="font-bold text-purple-700">{placementReadiness.interview_practice_score}</p>
-              <p className="text-xs font-comic">Interview</p>
-            </div>
-          </div>
-
-          <div className="comic-panel p-6 space-y-4">
-            <h3 className="font-comic text-xl flex items-center gap-2">
-              <TrendingUp size={24} className="text-teal" />
-              Skill Gap Analysis
-            </h3>
-            <div>
-              <p className="font-comic mb-2">Target Role: {skillGapAnalysis.target_role}</p>
-              <p className="font-comic text-green-700 mb-2">✅ You have:</p>
-              <div className="flex flex-wrap gap-2 mb-4">
-                {skillGapAnalysis.acquired_skills.map(skill => (
-                  <span key={skill} className="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-comic">
-                    {skill}
-                  </span>
-                ))}
-              </div>
-              <p className="font-comic text-orange-700 mb-2">📚 You need:</p>
-              <div className="flex flex-wrap gap-2">
-                {skillGapAnalysis.missing_skills.map(skill => (
-                  <span key={skill} className="px-3 py-1 bg-orange-100 text-orange-800 rounded-full text-sm font-comic">
-                    {skill}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div className="pt-4 border-t-2 border-ink">
-              <p className="font-comic mb-2">Readiness Score: <span className="text-xl font-bold text-teal">{skillGapAnalysis.readiness_score}%</span></p>
-              <div className="w-full bg-gray-200 h-6 rounded flex items-center">
-                <div
-                  className="bg-teal h-full rounded flex items-center justify-center text-white font-bold"
-                  style={{width: `${skillGapAnalysis.readiness_score}%`}}
-                />
-              </div>
+            
+            <div className="comic-panel p-6 text-center">
+              <Target className="w-12 h-12 mx-auto mb-3 text-tomato" />
+              <h3 className="font-bold mb-2">Personalized Roadmap</h3>
+              <p className="text-sm text-ink-light">
+                Get actionable steps to improve and reach your career goals
+              </p>
             </div>
           </div>
 
-          <div className="comic-panel p-6 space-y-3">
-            <h3 className="font-comic text-xl">🎯 Next Steps</h3>
-            {placementReadiness.next_steps.map((step, idx) => (
-              <div key={idx} className="flex gap-3 p-3 bg-paper-light rounded border-l-4 border-teal">
-                <span className="font-comic font-bold text-teal text-lg">{idx + 1}</span>
-                <p className="text-ink">{step}</p>
+          {/* Features List */}
+          <div className="comic-panel p-6">
+            <h3 className="font-comic text-xl mb-4">What You'll Get:</h3>
+            <div className="grid md:grid-cols-2 gap-3">
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="text-green-600 flex-shrink-0 mt-1" size={20} />
+                <div>
+                  <p className="font-bold">Overall Readiness Score</p>
+                  <p className="text-sm text-ink-light">0-100 score based on your dream role</p>
+                </div>
               </div>
-            ))}
+              
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="text-green-600 flex-shrink-0 mt-1" size={20} />
+                <div>
+                  <p className="font-bold">Role-Specific Analysis</p>
+                  <p className="text-sm text-ink-light">Customized for 7+ career roles</p>
+                </div>
+              </div>
+              
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="text-green-600 flex-shrink-0 mt-1" size={20} />
+                <div>
+                  <p className="font-bold">Skill Gap Identification</p>
+                  <p className="text-sm text-ink-light">Missing languages and weak DSA topics</p>
+                </div>
+              </div>
+              
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="text-green-600 flex-shrink-0 mt-1" size={20} />
+                <div>
+                  <p className="font-bold">Improvement Roadmap</p>
+                  <p className="text-sm text-ink-light">Prioritized actions with timelines</p>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
