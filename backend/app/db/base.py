@@ -2,7 +2,7 @@
 from app.db.base_class import Base
 from app.models.user import User
 from app.models.student_profile import StudentProfile
-from app.models.subject import Subject, Topic
+from app.models.subject import Subject, SubjectUnit, Topic
 from app.models.learning_resource import LearningResource, DocumentChunk
 from app.models.tutor import TutorConversation, TutorMessage
 from app.models.learning_event import LearningEvent, TopicMastery, MistakeRecord

@@ -1,274 +1,91 @@
-# Frontend vs Backend - What's the Difference?
+# Mentora AI: Current Frontend and Backend
 
-## 🎨 **Frontend** (What Users See)
+## Overview
 
-### Location
-```
-d:\mentora\MentoraAi\frontend\
-```
+Mentora AI is a full-stack student learning and career platform. The frontend provides the browser interface; the backend exposes authenticated APIs and reads or writes application data.
 
-### Technology
-- React (JavaScript/TypeScript)
-- Tailwind CSS (styling)
-- Vite (build tool)
+## Frontend
 
-### What It Does
-- **The visual interface** users interact with
-- Signup form, login page, dashboard
-- Buttons, menus, colors, layout
-- User-friendly experience
+- **Location:** `frontend/`
+- **Stack:** React 18, TypeScript, Vite, Tailwind CSS, React Router, Axios, and Recharts.
+- **Entry point:** `frontend/src/main.tsx`
+- **App and routes:** `frontend/src/App.tsx`
+- **Pages:** `frontend/src/pages/`
+- **Shared UI:** `frontend/src/components/`
+- **API clients:** `frontend/src/services/`
+- **Development URL:** http://localhost:5173
 
-### Examples
-- Signup page (what you just tested)
-- Dashboard with charts
-- Student list showing data
-- Forms and buttons
+The Academic Intelligence page is `frontend/src/pages/AcademicIntelligence.tsx`. It includes:
 
-### URL
-- http://localhost:5173
+- A CGPA dashboard using saved semester grade cards.
+- Grade-card PDF upload and verification.
+- A target CGPA planner for semesters without saved grade cards.
+- Subject-level minimum-grade recommendations and selectable grade scenarios that update the projected final CGPA.
 
-### What You Control
-- Design and layout
-- Form fields
-- Colors and styling
-- User experience
-- What features users see
+Target planner credits are whole numbers from 1 to 5. Planner calculations are sent to the backend and are not saved as grade-card records.
 
----
+The protected `/planner` route provides an Academic Calendar and Subject & Exam Configuration. Calendar events remain in per-user browser local storage. Subjects, units, and topics are stored through authenticated backend APIs. Exam configuration is attached to an existing calendar event ID and stores subject/topic links on the existing `exams` model; it does not create a second calendar.
 
-## ⚙️ **Backend** (The Engine)
+## Backend
 
-### Location
-```
-d:\mentora\MentoraAi\backend\
-```
+- **Location:** `backend/`
+- **Stack:** Python, FastAPI, SQLAlchemy, Pydantic, and Uvicorn.
+- **Application entry point:** `backend/app/main.py`
+- **API router:** `backend/app/api/v1/router.py`
+- **Database models:** `backend/app/models/`
+- **Request and response schemas:** `backend/app/schemas/`
+- **Business logic:** `backend/app/services/`
+- **Default development URL:** http://localhost:8000
+- **Interactive API documentation:** http://localhost:8000/docs
+- **Health check:** http://localhost:8000/health
 
-### Technology
-- FastAPI (Python)
-- SQLAlchemy (database)
-- Pydantic (validation)
+The API is versioned under `/api/v1`. Current route groups include authentication, profile, coding, career, LeetCode, academic, planner, students, and ATS.
 
-### What It Does
-- **The logic and data** that makes things work
-- Handles signup/login
-- Stores data in database
-- Processes requests from frontend
-- Manages security
+The Academic API is under `/api/v1/academic`. Its target-predictor endpoint uses the student's verified grade-card data and the remaining subjects submitted by the frontend. It rejects semesters that already have verified grade cards and validates target subject credits as whole numbers from 1 to 5.
 
-### Examples
-- API endpoints (/signup, /login, /students)
-- Database operations
-- Authentication & authorization
-- Business logic
+Study Planner APIs are under `/api/v1/planner`. Subject, unit, topic, and exam configuration records are scoped to the authenticated user. Topic records include difficulty, progress status, and weak-area selection.
 
-### URL
-- http://localhost:8000
-- http://localhost:8000/docs (API documentation)
+## Database and Configuration
 
-### What You Control
-- Database structure
-- API endpoints
-- Authentication logic
-- Data validation
-- Server-side features
+The backend connects to the database specified by `DATABASE_URL`. This workspace has been run with a local MySQL database. Database credentials and `SECRET_KEY` belong in a local environment configuration; do not commit credentials or share them.
 
----
+Academic grade-card records are stored in the `semester_grade_cards` and `semester_course_grades` tables. Target-planner inputs are calculated on request and do not require additional database columns.
 
-## 🔄 **How They Work Together**
+The Study Planner migration extends `subjects`, `topics`, and `exams`, creates `subject_units`, and adds exam-to-subject/topic link tables. Existing rows are preserved; legacy global subjects remain unassigned and are not exposed as a user's planner subjects.
 
-```
-User Opens Browser
-        ↓
-Frontend (http://localhost:5173)
-        ↓
-User Clicks "Sign Up"
-        ↓
-Frontend sends data to Backend
-        ↓
-Backend (http://localhost:8000)
-        ↓
-Backend saves to database
-        ↓
-Backend sends response back
-        ↓
-Frontend shows result to user
-```
+## Running Locally
 
----
+Open two PowerShell terminals from the repository root.
 
-## 📊 **Quick Comparison**
+### Frontend
 
-| Aspect | Frontend | Backend |
-|--------|----------|---------|
-| **What users see** | ✅ Yes | ❌ No |
-| **User interface** | ✅ Yes | ❌ No |
-| **Database** | ❌ No | ✅ Yes |
-| **Business logic** | ❌ No | ✅ Yes |
-| **API endpoints** | ❌ No | ✅ Yes |
-| **Forms & buttons** | ✅ Yes | ❌ No |
-| **Data processing** | ❌ No | ✅ Yes |
-
----
-
-## 🎯 **What Should You Work On?**
-
-### **Choose Frontend If You Want To:**
-- ✅ Build the signup/login pages
-- ✅ Create the admin dashboard
-- ✅ Design the user interface
-- ✅ Add new pages and features users see
-- ✅ Improve user experience
-- ✅ Make things look better
-
-**Example**: "I want to create a page where admins can see all students and delete them"
-
-### **Choose Backend If You Want To:**
-- ✅ Create new API endpoints
-- ✅ Add database features
-- ✅ Improve security
-- ✅ Add email notifications
-- ✅ Create new data operations
-- ✅ Handle complex business logic
-
-**Example**: "I want to add a feature to send welcome emails to new students"
-
----
-
-## 💡 **For Your Situation**
-
-You just successfully tested:
-- ✅ Frontend: Signup form works
-- ✅ Backend: Data saves to database
-
-### **Next Steps Options:**
-
-**Option A: Improve Frontend (Recommended)**
-- Build admin dashboard (see all students)
-- Add student management features
-- Create better UI
-- Build more pages
-
-**Option B: Improve Backend**
-- Add email notifications
-- Add more API endpoints
-- Add data validation
-- Add authentication features
-
-**Option C: Both Together**
-- Build admin dashboard (frontend)
-- Add APIs to support it (backend)
-- Full feature from UI to database
-
----
-
-## 🚀 **My Recommendation**
-
-**Start with Frontend (Admin Dashboard)**
-
-Why?
-1. You can see results immediately
-2. Users care more about UI than backend
-3. Easier to test and debug
-4. More satisfying (visual feedback)
-
-### **Build This Next:**
-
-Admin Dashboard Page where you can:
-- ✅ See all students
-- ✅ Search for students
-- ✅ Delete students
-- ✅ View student details
-- ✅ Export to CSV
-
-**This uses Frontend + existing Backend APIs**
-
----
-
-## 📝 **Your Current Setup**
-
-**Frontend Ready:**
-- Signup form ✅
-- Login ✅
-- Dashboard ✅
-- Need: Admin features
-
-**Backend Ready:**
-- Authentication ✅
-- Student storage ✅
-- Need: More endpoints (optional)
-
----
-
-## ✨ **Quick Decision**
-
-**Ask yourself:**
-
-**Q: Do you want to:**
-- A) Make the app look better & add features users see?
-- B) Add powerful server-side features?
-- C) Both?
-
-**Answer A** → Work on **Frontend**
-**Answer B** → Work on **Backend**
-**Answer C** → Work on **Both** (Frontend first)
-
----
-
-## 🎓 **Learning Value**
-
-**Frontend Skills You'll Learn:**
-- React components
-- User interface design
-- Form handling
-- Data display
-- User experience
-
-**Backend Skills You'll Learn:**
-- API design
-- Database operations
-- Authentication
-- Security
-- System architecture
-
----
-
-## 🔧 **To Get Started**
-
-### **Frontend Development:**
-```bash
-cd frontend
+```powershell
+Set-Location .\frontend
+npm install
 npm run dev
-# Edit files in src/
 ```
 
-### **Backend Development:**
-```bash
-cd backend
-python -m uvicorn app.main:app --reload
-# Edit files in app/
+### Backend
+
+Configure `DATABASE_URL` and `SECRET_KEY` in the backend's local environment, then run:
+
+```powershell
+Set-Location .\backend
+python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
----
+The frontend is available at http://localhost:5173. By default, the API and API documentation are available at http://localhost:8000 and http://localhost:8000/docs. The current running backend is using http://localhost:8001 and http://localhost:8001/docs.
 
-## 🎯 **Final Answer**
+If port 8000 is occupied by an older backend process, run the updated backend on port 8001 and start Vite with `$env:VITE_API_URL = 'http://localhost:8001'` before `npm run dev`. The current development instance uses port 8001 for this reason.
 
-**For maximum impact in shortest time:**
+## Useful Checks
 
-✅ **Choose: Frontend (Admin Dashboard)**
+```powershell
+# Frontend type-check and production build
+Set-Location .\frontend
+npm run build
 
-This will:
-1. Be visible and impressive
-2. Use existing backend
-3. Take 1-2 hours
-4. Add real value
-
-**Next Step:**
-"Let's build the admin dashboard!"
-
----
-
-**Which one do you want to work on?**
-- A) Frontend (admin dashboard)
-- B) Backend (more features)
-- C) Both
-- D) Something else?
+# Academic backend tests
+Set-Location ..\backend
+python -m pytest test_academic_feature.py -q
+```
