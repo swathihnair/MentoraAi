@@ -5,6 +5,7 @@ import AcademicCalendar from '@/components/planner/AcademicCalendar'
 import ExamSyllabusManager from '@/components/planner/ExamSyllabusManager'
 import PlannerEventModal from '@/components/planner/PlannerEventModal'
 import PlannerSubjects from '@/components/planner/PlannerSubjects'
+import StudyAvailabilityPreferences from '@/components/planner/StudyAvailabilityPreferences'
 import { useAuth } from '@/context/AuthContext'
 import api from '@/services/api'
 import {
@@ -24,6 +25,7 @@ import {
 import {
   createPlannerEvent,
   deletePlannerEvent,
+  findUnavailableEventConflict,
   getUpcomingPlannerEvents,
   loadPlannerEvents,
   savePlannerEvents,
@@ -47,6 +49,7 @@ export default function StudyPlanner() {
   const [selectedDate, setSelectedDate] = useState(() => format(new Date(), 'yyyy-MM-dd'))
   const [modalDate, setModalDate] = useState<string | null>(null)
   const [editingEvent, setEditingEvent] = useState<PlannerEvent | null>(null)
+  const [newEventBlocksStudy, setNewEventBlocksStudy] = useState(false)
   const [semester, setSemester] = useState<number | null>(null)
   const [semesterProfileMessage, setSemesterProfileMessage] = useState('')
   const semesterManuallySelected = useRef(false)
@@ -159,16 +162,27 @@ export default function StudyPlanner() {
   const closeModal = () => {
     setModalDate(null)
     setEditingEvent(null)
+    setNewEventBlocksStudy(false)
   }
 
-  const openNewEvent = (date: string) => {
+  const openNewEvent = (date: string, blocksStudy = false) => {
     setSelectedDate(date)
     setEditingEvent(null)
+    setNewEventBlocksStudy(blocksStudy)
     setModalDate(date)
   }
 
   const saveEvent = async (eventInput: PlannerEventInput) => {
     setSyncError('')
+    const unavailableConflict = findUnavailableEventConflict(
+      events,
+      eventInput,
+      editingEvent?.id,
+    )
+    if (unavailableConflict) {
+      setSyncError(`This unavailable period overlaps with "${unavailableConflict.title}".`)
+      return
+    }
     const linkedConfiguration = editingEvent
       ? examConfigurations.find((configuration) => configuration.calendar_event_id === editingEvent.id)
       : undefined
@@ -245,6 +259,7 @@ export default function StudyPlanner() {
 
   const selectEvent = (event: PlannerEvent) => {
     setSyncError('')
+    setNewEventBlocksStudy(false)
     setSelectedDate(event.date)
     setEditingEvent(event)
     setModalDate(event.date)
@@ -307,13 +322,70 @@ export default function StudyPlanner() {
         </div>
       ) : (
         <>
-          <AcademicCalendar
-            events={visibleEvents}
-            selectedDate={selectedDate}
-            onSelectDate={setSelectedDate}
-            onAddEvent={openNewEvent}
-            onSelectEvent={selectEvent}
-          />
+          <div className="grid items-stretch gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
+            <AcademicCalendar
+              events={visibleEvents}
+              selectedDate={selectedDate}
+              onSelectDate={setSelectedDate}
+              onAddEvent={openNewEvent}
+              onSelectEvent={selectEvent}
+            />
+
+            <section className="comic-panel flex min-h-0 flex-col p-5 sm:p-6" aria-labelledby="upcoming-events-title">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <h2 id="upcoming-events-title" className="font-comic text-2xl">Upcoming events</h2>
+                  <p className="text-sm text-ink-light">Your nearest academic dates first.</p>
+                </div>
+                <span className="rounded-full border-2 border-ink bg-mustard px-3 py-1 text-sm font-bold">
+                  {upcomingEvents.length}
+                </span>
+              </div>
+
+              {upcomingEvents.length === 0 ? (
+                <div className="flex-1 rounded-lg border-2 border-dashed border-ink/30 p-6 text-center text-ink-light xl:flex xl:items-center xl:justify-center">
+                  {visibleEvents.length === 0
+                    ? 'No events yet. Select a date on the calendar to add your first event.'
+                    : 'No upcoming events. Past events remain visible on the calendar.'}
+                </div>
+              ) : (
+                <ul className="min-h-0 space-y-3 overflow-y-auto xl:max-h-[70vh] xl:flex-1">
+                  {upcomingEvents.map((event) => (
+                    <li key={event.id}>
+                      <button
+                        type="button"
+                        className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-ink p-3 text-left transition-colors hover:bg-paper-dark"
+                        onClick={() => selectEvent(event)}
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-bold">{event.title}</span>
+                          <span className="mt-1 block text-sm text-ink-light">
+                            {event.subject ? `${event.subject} · ` : ''}
+                            {format(parseISO(event.date), 'EEE, MMM d, yyyy')}
+                            {' · '}
+                            {event.all_day ? 'All day' : `${event.start_time}–${event.end_time}`}
+                          </span>
+                        </span>
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className={`rounded border px-2 py-1 text-xs font-bold ${PLANNER_EVENT_COLORS[event.event_type]}`}>
+                            {getEventTypeLabel(event.event_type)}
+                          </span>
+                          {event.blocks_study && (
+                            <span className="rounded border border-tomato px-2 py-1 text-xs font-bold text-tomato">
+                              Unavailable
+                            </span>
+                          )}
+                          <span className={`text-sm font-bold capitalize ${PLANNER_PRIORITY_COLORS[event.priority]}`}>
+                            {event.priority}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
 
           {semesterProfileMessage && (
             <p className="text-sm text-ink-light" role="status">{semesterProfileMessage}</p>
@@ -329,55 +401,14 @@ export default function StudyPlanner() {
             onConfigurationChange={updateExamConfiguration}
           />
 
-          <section className="comic-panel p-5 sm:p-6" aria-labelledby="upcoming-events-title">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <div>
-                <h2 id="upcoming-events-title" className="font-comic text-2xl">Upcoming events</h2>
-                <p className="text-sm text-ink-light">Your nearest academic dates first.</p>
-              </div>
-              <span className="rounded-full border-2 border-ink bg-mustard px-3 py-1 text-sm font-bold">
-                {upcomingEvents.length}
-              </span>
-            </div>
-
-            {upcomingEvents.length === 0 ? (
-              <div className="rounded-lg border-2 border-dashed border-ink/30 p-6 text-center text-ink-light">
-                {visibleEvents.length === 0
-                  ? 'No events yet. Select a date on the calendar to add your first event.'
-                  : 'No upcoming events. Past events remain visible on the calendar.'}
-              </div>
-            ) : (
-              <ul className="space-y-3">
-                {upcomingEvents.map((event) => (
-                  <li key={event.id}>
-                    <button
-                      type="button"
-                      className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-ink p-3 text-left transition-colors hover:bg-paper-dark"
-                      onClick={() => selectEvent(event)}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-bold">{event.title}</span>
-                        <span className="mt-1 block text-sm text-ink-light">
-                          {event.subject ? `${event.subject} · ` : ''}
-                          {format(parseISO(event.date), 'EEE, MMM d, yyyy')}
-                          {' · '}
-                          {event.all_day ? 'All day' : `${event.start_time}–${event.end_time}`}
-                        </span>
-                      </span>
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className={`rounded border px-2 py-1 text-xs font-bold ${PLANNER_EVENT_COLORS[event.event_type]}`}>
-                          {getEventTypeLabel(event.event_type)}
-                        </span>
-                        <span className={`text-sm font-bold capitalize ${PLANNER_PRIORITY_COLORS[event.priority]}`}>
-                          {event.priority}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          {user && (
+            <StudyAvailabilityPreferences
+              userId={user.id}
+              events={visibleEvents}
+              onSelectEvent={selectEvent}
+              onAddOneTimeCommitment={() => openNewEvent(selectedDate, true)}
+            />
+          )}
         </>
       )}
 
@@ -386,6 +417,8 @@ export default function StudyPlanner() {
           key={editingEvent?.id ?? `new-${modalDate}`}
           event={editingEvent}
           initialDate={modalDate}
+          defaultBlocksStudy={newEventBlocksStudy}
+          defaultEventType={newEventBlocksStudy ? 'personal_study_target' : undefined}
           onSave={saveEvent}
           onDelete={editingEvent ? deleteEvent : undefined}
           onClose={closeModal}

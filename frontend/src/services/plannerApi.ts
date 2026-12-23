@@ -8,12 +8,22 @@ import {
   PlannerSubjectUnit,
   PlannerTopic,
   PlannerTopicStatus,
+  StudyAvailabilityPreferences,
+  StudyAvailabilityPreferencesInput,
 } from '@/types/planner'
 
 export function getPlannerErrorMessage(error: unknown, fallback: string): string {
   if (axios.isAxiosError(error)) {
     const detail = error.response?.data?.detail
     if (typeof detail === 'string') return detail
+    if (Array.isArray(detail)) {
+      const messages = detail
+        .map((item) => typeof item === 'object' && item !== null && 'msg' in item && typeof item.msg === 'string'
+          ? item.msg
+          : null)
+        .filter((message): message is string => message !== null)
+      if (messages.length > 0) return messages.join(' ')
+    }
   }
   return fallback
 }
@@ -106,4 +116,16 @@ export async function saveExamConfiguration(
 
 export async function deleteExamConfiguration(calendarEventId: string): Promise<void> {
   await api.client.delete(`/planner/calendar-events/${calendarEventId}/exam-configuration`)
+}
+
+export async function getStudyAvailabilityPreferences(): Promise<StudyAvailabilityPreferences | null> {
+  const response = await api.client.get<StudyAvailabilityPreferences | null>('/planner/availability')
+  return response.data
+}
+
+export async function saveStudyAvailabilityPreferences(
+  input: StudyAvailabilityPreferencesInput,
+): Promise<StudyAvailabilityPreferences> {
+  const response = await api.client.put<StudyAvailabilityPreferences>('/planner/availability', input)
+  return response.data
 }

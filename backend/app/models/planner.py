@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, String, Integer, ForeignKey, DateTime, Text, Boolean
+from sqlalchemy import Column, String, Integer, ForeignKey, DateTime, Text, Boolean, JSON, UniqueConstraint
 from sqlalchemy import Uuid as UUID
 from sqlalchemy.orm import relationship
 
@@ -54,3 +54,29 @@ class StudySession(Base):
     
     # Relationships
     study_plan = relationship("StudyPlan", back_populates="sessions")
+
+
+class StudyAvailabilityPreferences(Base):
+    __tablename__ = "study_availability_preferences"
+    __table_args__ = (
+        UniqueConstraint("user_id", name="uq_study_availability_preferences_user_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+
+    weekly_availability = Column(JSON, nullable=False)
+    recurring_unavailable_periods = Column(JSON, nullable=False)
+    max_daily_study_minutes = Column(Integer, nullable=False)
+    preferred_min_session_minutes = Column(Integer, nullable=False)
+    preferred_max_session_minutes = Column(Integer, nullable=False)
+    break_duration_minutes = Column(Integer, nullable=False)
+    max_continuous_study_minutes = Column(Integer, nullable=False)
+    preferred_study_periods = Column(JSON, nullable=False)
+    revision_days_before_exam = Column(Integer, nullable=False)
+    reserve_day_before_exam = Column(Boolean, nullable=False)
+    revision_sessions_per_topic = Column(Integer)
+    buffer_between_major_sessions = Column(Boolean, nullable=False)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

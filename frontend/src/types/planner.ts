@@ -24,6 +24,7 @@ export interface PlannerEventInput {
   all_day: boolean
   description?: string
   priority: PlannerPriority
+  blocks_study?: boolean
 }
 
 export interface PlannerEvent extends PlannerEventInput {
@@ -81,6 +82,57 @@ export interface PlannerExamConfiguration {
   topic_ids: string[]
 }
 
+export type PlannerWeekday =
+  | 'monday'
+  | 'tuesday'
+  | 'wednesday'
+  | 'thursday'
+  | 'friday'
+  | 'saturday'
+  | 'sunday'
+
+export type PreferredStudyPeriod = 'morning' | 'afternoon' | 'evening' | 'night'
+
+export interface PlannerAvailabilitySlot {
+  start_time: string
+  end_time: string
+}
+
+export interface PlannerDayAvailability {
+  day: PlannerWeekday
+  enabled: boolean
+  slots: PlannerAvailabilitySlot[]
+}
+
+export interface PlannerRecurringUnavailablePeriod {
+  id: string
+  title: string
+  day: PlannerWeekday
+  start_time: string
+  end_time: string
+}
+
+export interface StudyAvailabilityPreferencesInput {
+  weekly_availability: PlannerDayAvailability[]
+  recurring_unavailable_periods: PlannerRecurringUnavailablePeriod[]
+  max_daily_study_minutes: number
+  preferred_min_session_minutes: number
+  preferred_max_session_minutes: number
+  break_duration_minutes: number
+  max_continuous_study_minutes: number
+  preferred_study_periods: PreferredStudyPeriod[]
+  revision_days_before_exam: number
+  reserve_day_before_exam: boolean
+  revision_sessions_per_topic: number | null
+  buffer_between_major_sessions: boolean
+}
+
+export interface StudyAvailabilityPreferences extends StudyAvailabilityPreferencesInput {
+  id: string
+  created_at: string
+  updated_at: string
+}
+
 export const PLANNER_EVENT_COLORS: Record<PlannerEventType, string> = {
   university_exam: 'border-tomato bg-tomato text-white',
   internal_exam: 'border-tomato bg-tomato/10 text-tomato',
@@ -118,5 +170,6 @@ export function isPlannerEvent(value: unknown): value is PlannerEvent {
     (event.subject === undefined || typeof event.subject === 'string') &&
     (event.start_time === undefined || typeof event.start_time === 'string') &&
     (event.end_time === undefined || typeof event.end_time === 'string') &&
-    (event.description === undefined || typeof event.description === 'string')
+    (event.description === undefined || typeof event.description === 'string') &&
+    (event.blocks_study === undefined || typeof event.blocks_study === 'boolean')
 }

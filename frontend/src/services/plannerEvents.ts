@@ -38,6 +38,20 @@ export function getUpcomingPlannerEvents(events: PlannerEvent[], today = new Dat
     )
 }
 
+export function findUnavailableEventConflict(
+  events: PlannerEvent[],
+  input: PlannerEventInput,
+  ignoredEventId?: string,
+): PlannerEvent | undefined {
+  if (!input.blocks_study) return undefined
+  return events.find((event) => {
+    if (event.id === ignoredEventId || !event.blocks_study || event.date !== input.date) return false
+    if (input.all_day || event.all_day) return true
+    if (!input.start_time || !input.end_time || !event.start_time || !event.end_time) return false
+    return input.start_time < event.end_time && event.start_time < input.end_time
+  })
+}
+
 export function createPlannerEvent(
   events: PlannerEvent[],
   input: PlannerEventInput,

@@ -26,6 +26,8 @@ Target planner credits are whole numbers from 1 to 5. Planner calculations are s
 
 The protected `/planner` route provides an Academic Calendar and Subject & Exam Configuration. Calendar events remain in per-user browser local storage. Subjects, units, and topics are stored through authenticated backend APIs. Exam configuration is attached to an existing calendar event ID and stores subject/topic links on the existing `exams` model; it does not create a second calendar.
 
+The Study Planner also lets each student configure weekly availability, study/session limits, preferred study periods, recurring unavailable periods, and exam-revision preferences. Those preferences are saved through the authenticated `/api/v1/planner/availability` API in a separate user-scoped table. One-time commitments reuse calendar events marked “Unavailable for study” and remain in the existing per-user calendar storage.
+
 ## Backend
 
 - **Location:** `backend/`
@@ -45,6 +47,8 @@ The Academic API is under `/api/v1/academic`. Its target-predictor endpoint uses
 
 Study Planner APIs are under `/api/v1/planner`. Subject, unit, topic, and exam configuration records are scoped to the authenticated user. Topic records include difficulty, progress status, and weak-area selection.
 
+`GET` and `PUT /api/v1/planner/availability` load and save weekly study preferences. The dedicated `study_availability_preferences` table does not alter generated `study_plans` or `study_sessions`.
+
 ## Database and Configuration
 
 The backend connects to the database specified by `DATABASE_URL`. This workspace has been run with a local MySQL database. Database credentials and `SECRET_KEY` belong in a local environment configuration; do not commit credentials or share them.
@@ -52,6 +56,8 @@ The backend connects to the database specified by `DATABASE_URL`. This workspace
 Academic grade-card records are stored in the `semester_grade_cards` and `semester_course_grades` tables. Target-planner inputs are calculated on request and do not require additional database columns.
 
 The Study Planner migration extends `subjects`, `topics`, and `exams`, creates `subject_units`, and adds exam-to-subject/topic link tables. Existing rows are preserved; legacy global subjects remain unassigned and are not exposed as a user's planner subjects.
+
+The availability migration adds only `study_availability_preferences`; it does not update or remove existing subject, topic, exam, or study-plan records.
 
 ## Running Locally
 

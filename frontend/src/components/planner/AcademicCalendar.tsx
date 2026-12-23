@@ -131,11 +131,11 @@ export default function AcademicCalendar({
                         <button
                           key={event.id}
                           type="button"
-                          title={`${eventType?.label ?? 'Academic event'}: ${event.title}`}
+                          title={`${eventType?.label ?? 'Academic event'}: ${event.title}${event.blocks_study ? ' (Unavailable for study)' : ''}`}
                           className={`block w-full truncate rounded border px-1.5 py-1 text-left text-xs font-bold ${PLANNER_EVENT_COLORS[event.event_type]}`}
                           onClick={() => onSelectEvent(event)}
                         >
-                          {event.title}
+                          {event.title}{event.blocks_study ? ' · Blocked' : ''}
                         </button>
                       )
                     })}

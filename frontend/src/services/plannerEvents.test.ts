@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createPlannerEvent,
   deletePlannerEvent,
+  findUnavailableEventConflict,
   getCalendarDays,
   getUpcomingPlannerEvents,
   groupPlannerEventsByDate,
@@ -79,13 +80,29 @@ describe('planner event helpers', () => {
     expect(deletePlannerEvent(edited, 'event-1')).toEqual([])
   })
 
+  it('detects overlapping one-time unavailable events without treating adjacent periods as overlaps', () => {
+    const blocked = makeEvent('blocked', {
+      ...eventInput,
+      date: '2026-12-24',
+      start_time: '09:00',
+      end_time: '11:00',
+      blocks_study: true,
+    })
+    const overlap = { ...eventInput, date: '2026-12-24', start_time: '10:30', end_time: '11:30', blocks_study: true }
+    const adjacent = { ...eventInput, date: '2026-12-24', start_time: '11:00', end_time: '12:00', blocks_study: true }
+
+    expect(findUnavailableEventConflict([blocked], overlap)?.id).toBe('blocked')
+    expect(findUnavailableEventConflict([blocked], adjacent)).toBeUndefined()
+    expect(findUnavailableEventConflict([blocked], overlap, 'blocked')).toBeUndefined()
+  })
+
   it('persists events and restores them after a reload', () => {
     const values = new Map<string, string>()
     const storage = {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => values.set(key, value),
     }
-    const events = [makeEvent('event-1')]
+    const events = [makeEvent('event-1', { ...eventInput, blocks_study: true })]
 
     expect(loadPlannerEvents(storage, 'planner')).toEqual([])
     savePlannerEvents(storage, 'planner', events)

@@ -16,6 +16,8 @@ interface Props {
   onSave: (event: PlannerEventInput) => void
   onDelete?: () => void
   onClose: () => void
+  defaultBlocksStudy?: boolean
+  defaultEventType?: PlannerEventType
 }
 
 interface EventForm {
@@ -28,12 +30,18 @@ interface EventForm {
   all_day: boolean
   description: string
   priority: PlannerPriority
+  blocks_study: boolean
 }
 
-function formFromEvent(event: PlannerEvent | null, initialDate: string): EventForm {
+function formFromEvent(
+  event: PlannerEvent | null,
+  initialDate: string,
+  defaultBlocksStudy: boolean,
+  defaultEventType: PlannerEventType,
+): EventForm {
   return {
     title: event?.title ?? '',
-    event_type: event?.event_type ?? 'university_exam',
+    event_type: event?.event_type ?? defaultEventType,
     subject: event?.subject ?? '',
     date: event?.date ?? initialDate,
     start_time: event?.start_time ?? '09:00',
@@ -41,11 +49,21 @@ function formFromEvent(event: PlannerEvent | null, initialDate: string): EventFo
     all_day: event?.all_day ?? false,
     description: event?.description ?? '',
     priority: event?.priority ?? 'medium',
+    blocks_study: event?.blocks_study ?? defaultBlocksStudy,
   }
 }
 
-export default function PlannerEventModal({ event, initialDate, onSave, onDelete, onClose }: Props) {
-  const [form, setForm] = useState(() => formFromEvent(event, initialDate))
+export default function PlannerEventModal({
+  event,
+  initialDate,
+  onSave,
+  onDelete,
+  onClose,
+  defaultBlocksStudy = false,
+  defaultEventType = 'university_exam',
+}: Props) {
+  const [form, setForm] = useState(() =>
+    formFromEvent(event, initialDate, defaultBlocksStudy, defaultEventType))
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -105,6 +123,7 @@ export default function PlannerEventModal({ event, initialDate, onSave, onDelete
       all_day: form.all_day,
       description: form.description.trim() || undefined,
       priority: form.priority,
+      blocks_study: form.blocks_study,
     })
   }
 
@@ -124,7 +143,7 @@ export default function PlannerEventModal({ event, initialDate, onSave, onDelete
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
             <h2 id="planner-event-modal-title" className="font-comic text-3xl">
-              {event ? 'Edit academic event' : 'Add academic event'}
+              {event ? 'Edit calendar event' : defaultBlocksStudy ? 'Add one-time commitment' : 'Add academic event'}
             </h2>
             <p className="text-sm text-ink-light">Add it to your calendar and upcoming events.</p>
           </div>
@@ -208,6 +227,21 @@ export default function PlannerEventModal({ event, initialDate, onSave, onDelete
               className="h-5 w-5 accent-cobalt"
             />
             All-day event
+          </label>
+
+          <label className="flex items-start gap-3 rounded-lg border-2 border-ink/15 p-3 font-bold">
+            <input
+              type="checkbox"
+              checked={form.blocks_study}
+              onChange={(changeEvent) => update('blocks_study', changeEvent.target.checked)}
+              className="mt-0.5 h-5 w-5 accent-tomato"
+            />
+            <span>
+              Unavailable for study
+              <span className="mt-1 block text-sm font-normal text-ink-light">
+                The timetable should treat this calendar event as a blocked period.
+              </span>
+            </span>
           </label>
 
           {!form.all_day && (
