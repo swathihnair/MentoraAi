@@ -68,6 +68,13 @@ class AcademicApiService {
       baseURL: `${API_URL}/api/v1/academic`,
       headers: { 'Content-Type': 'application/json' },
     })
+    this.client.interceptors.request.use((config) => {
+      const token = localStorage.getItem('token')
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`
+      }
+      return config
+    })
   }
 
   setAuthToken(token: string | null) {

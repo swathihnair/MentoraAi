@@ -1,10 +1,25 @@
 import uuid
 from datetime import datetime, date
-from sqlalchemy import Column, String, Integer, Float, ForeignKey, DateTime, Date, Text, Boolean, UniqueConstraint
+from sqlalchemy import Column, String, Integer, Float, ForeignKey, DateTime, Date, Text, Boolean, Table, UniqueConstraint
 from sqlalchemy import Uuid as UUID
 from sqlalchemy.orm import relationship
 
 from app.db.base_class import Base
+
+
+exam_subject_links = Table(
+    "exam_subject_links",
+    Base.metadata,
+    Column("exam_id", UUID(as_uuid=True), ForeignKey("exams.id", ondelete="CASCADE"), primary_key=True),
+    Column("subject_id", UUID(as_uuid=True), ForeignKey("subjects.id", ondelete="CASCADE"), primary_key=True),
+)
+
+exam_topic_links = Table(
+    "exam_topic_links",
+    Base.metadata,
+    Column("exam_id", UUID(as_uuid=True), ForeignKey("exams.id", ondelete="CASCADE"), primary_key=True),
+    Column("topic_id", UUID(as_uuid=True), ForeignKey("topics.id", ondelete="CASCADE"), primary_key=True),
+)
 
 
 class Attendance(Base):
@@ -61,9 +76,13 @@ class Assignment(Base):
 
 class Exam(Base):
     __tablename__ = "exams"
+    __table_args__ = (
+        UniqueConstraint("user_id", "calendar_event_id", name="uq_exam_user_calendar_event"),
+    )
     
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    calendar_event_id = Column(String(36), nullable=True)
     
     title = Column(String(255), nullable=False)
     subject = Column(String(255))
@@ -77,6 +96,8 @@ class Exam(Base):
     
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    subjects = relationship("Subject", secondary=exam_subject_links, back_populates="exam_records")
+    topics = relationship("Topic", secondary=exam_topic_links, back_populates="exams")
 
 
 class SemesterGradeCard(Base):

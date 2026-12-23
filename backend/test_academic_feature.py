@@ -1,11 +1,24 @@
 from types import SimpleNamespace
 
+import pytest
+from pydantic import ValidationError
+
 from app.services.academic_service import (
     GRADE_POINTS,
     calculate_academic_dashboard,
     parse_grade_card,
     recommend_subject_grades,
 )
+from app.schemas.academic import UpcomingSubjectInput
+
+
+def test_target_prediction_subject_credits_must_be_whole_numbers():
+    assert UpcomingSubjectInput(subject_name="Math", credits=3).credits == 3
+    assert UpcomingSubjectInput(subject_name="Math", credits=5).credits == 5
+    with pytest.raises(ValidationError):
+        UpcomingSubjectInput(subject_name="Math", credits=3.5)
+    with pytest.raises(ValidationError):
+        UpcomingSubjectInput(subject_name="Math", credits=6)
 
 
 def test_parse_grade_card_extracts_sgpa_credits_and_course():
