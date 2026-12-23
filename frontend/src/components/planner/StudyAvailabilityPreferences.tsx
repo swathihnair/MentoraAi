@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { format, parseISO } from 'date-fns'
-import { CalendarClock, Clock, Plus, Trash2 } from 'lucide-react'
+import { CalendarClock, ChevronDown, ChevronUp, Clock, Plus, Trash2 } from 'lucide-react'
 import {
   getPlannerErrorMessage,
   getStudyAvailabilityPreferences,
@@ -81,8 +81,18 @@ function emptyDraft(): AvailabilityDraft {
 
 function draftFromPreferences(preferences: StudyAvailabilityPreferencesRecord): AvailabilityDraft {
   return {
-    weekly_availability: preferences.weekly_availability,
-    recurring_unavailable_periods: preferences.recurring_unavailable_periods,
+    weekly_availability: preferences.weekly_availability.map((day) => ({
+      ...day,
+      slots: day.slots.map((slot) => ({
+        start_time: normalizeTimeForInput(slot.start_time),
+        end_time: normalizeTimeForInput(slot.end_time),
+      })),
+    })),
+    recurring_unavailable_periods: preferences.recurring_unavailable_periods.map((period) => ({
+      ...period,
+      start_time: normalizeTimeForInput(period.start_time),
+      end_time: normalizeTimeForInput(period.end_time),
+    })),
     max_daily_study_hours: String(preferences.max_daily_study_minutes / 60),
     preferred_min_session_minutes: String(preferences.preferred_min_session_minutes),
     preferred_max_session_minutes: String(preferences.preferred_max_session_minutes),
@@ -98,8 +108,13 @@ function draftFromPreferences(preferences: StudyAvailabilityPreferencesRecord): 
   }
 }
 
-function minutesAt(value: string): number | null {
-  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value)
+function normalizeTimeForInput(value: string): string {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d+)?)?$/.exec(value)
+  return match ? `${match[1]}:${match[2]}` : value
+}
+
+export function minutesAt(value: string): number | null {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)(?::00(?:\.0+)?)?$/.exec(value)
   return match ? Number(match[1]) * 60 + Number(match[2]) : null
 }
 
@@ -233,6 +248,7 @@ export default function StudyAvailabilityPreferences({
   const [draft, setDraft] = useState(emptyDraft)
   const [savedSnapshot, setSavedSnapshot] = useState('')
   const [loaded, setLoaded] = useState(false)
+  const [expanded, setExpanded] = useState(true)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -248,6 +264,7 @@ export default function StudyAvailabilityPreferences({
   const [commitmentError, setCommitmentError] = useState('')
   const dirty = loaded && JSON.stringify(draft) !== savedSnapshot
   const blockedEvents = useMemo(() => events.filter((event) => event.blocks_study === true), [events])
+  const availableDaysCount = draft.weekly_availability.filter((day) => day.enabled && day.slots.length > 0).length
 
   useEffect(() => {
     let active = true
@@ -261,6 +278,7 @@ export default function StudyAvailabilityPreferences({
         const nextDraft = preferences ? draftFromPreferences(preferences) : emptyDraft()
         setDraft(nextDraft)
         setSavedSnapshot(JSON.stringify(nextDraft))
+        setExpanded(!preferences)
         setLoaded(true)
       })
       .catch((loadError: unknown) => {
@@ -327,6 +345,7 @@ export default function StudyAvailabilityPreferences({
       setDraft(nextDraft)
       setSavedSnapshot(JSON.stringify(nextDraft))
       setSuccess('Your study availability and preferences have been saved.')
+      setExpanded(false)
     } catch (saveError) {
       setError(getPlannerErrorMessage(saveError, 'Study availability preferences could not be saved. Your changes are still here.'))
     } finally {
@@ -388,7 +407,7 @@ export default function StudyAvailabilityPreferences({
   }
 
   return (
-    <section className="comic-panel space-y-6 p-5 sm:p-6" aria-labelledby="availability-title">
+    <section className="comic-panel space-y-4 p-5 sm:p-6" aria-labelledby="availability-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="availability-title" className="flex items-center gap-2 font-comic text-2xl">
@@ -399,8 +418,31 @@ export default function StudyAvailabilityPreferences({
             Set the time windows and limits a future study timetable should respect.
           </p>
         </div>
-        {dirty && <span className="rounded-full border border-tomato px-3 py-1 text-sm font-bold text-tomato">Unsaved changes</span>}
+        <div className="flex items-center gap-3">
+          {dirty && <span className="rounded-full border border-tomato px-3 py-1 text-sm font-bold text-tomato">Unsaved changes</span>}
+          {loaded && (
+            <button
+              type="button"
+              className="btn-comic-secondary flex items-center gap-1 px-3 py-2 text-sm"
+              aria-expanded={expanded}
+              disabled={expanded && dirty}
+              title={expanded && dirty ? 'Save your changes before minimizing.' : undefined}
+              onClick={() => setExpanded((current) => !current)}
+            >
+              {expanded ? <>Minimize <ChevronUp size={16} /></> : <>Edit preferences <ChevronDown size={16} /></>}
+            </button>
+          )}
+        </div>
       </div>
+
+      {loaded && !expanded && (
+        <p className="rounded-lg border-2 border-ink/15 bg-paper-dark/50 px-4 py-3 text-sm text-ink-light">
+          {availableDaysCount} available {availableDaysCount === 1 ? 'day' : 'days'} per week
+          {' · '}up to {draft.max_daily_study_hours} study hours per day
+          {' · '}{draft.recurring_unavailable_periods.length} recurring commitments
+          {' · '}{blockedEvents.length} one-time commitments
+        </p>
+      )}
 
       {loading && (
         <p className="rounded-lg border-2 border-ink/15 p-4 text-ink-light" role="status">
@@ -420,7 +462,7 @@ export default function StudyAvailabilityPreferences({
       )}
       {success && <p className="rounded-lg border-2 border-teal p-3 text-teal" role="status">{success}</p>}
 
-      {loaded && (
+      {loaded && expanded && (
         <form className="space-y-6" onSubmit={save}>
           <section aria-labelledby="weekly-availability-title">
             <h3 id="weekly-availability-title" className="mb-3 font-comic text-xl">Weekly availability</h3>
