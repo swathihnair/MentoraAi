@@ -25,22 +25,24 @@ class Settings(BaseSettings):
         return [origin.strip() for origin in self.CORS_ORIGINS.split(',')]
     
     # AI Provider
-    AI_PROVIDER: str = "openai"
+    AI_PROVIDER: str = "groq"
     OPENAI_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
-    
+    GROQ_API_KEY: str = ""
+
     # Embeddings
     EMBEDDING_MODEL: str = "text-embedding-3-small"
     EMBEDDING_DIMENSION: int = 1536
-    
+
     # File Upload
     UPLOAD_DIR: str = "./uploads"
     MAX_UPLOAD_SIZE_MB: int = 50
-    
+
     # Optional
     SUPABASE_URL: str = ""
     SUPABASE_KEY: str = ""
     GITHUB_API_TOKEN: str = ""
+    YOUTUBE_API_KEY: str = ""
     
     # GitHub OAuth
     GITHUB_CLIENT_ID: str = ""

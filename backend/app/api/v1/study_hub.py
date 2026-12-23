@@ -1,0 +1,557 @@
+"""
+Study Hub API — matches the patterns of coding.py / career.py:
+- UUID primary keys
+- Pydantic v2 BaseModel schemas inline
+- Depends(get_current_user) + Depends(get_db) on every protected route
+- Services imported directly (not via __init__)
+"""
+
+import os
+import logging
+from typing import Optional, List
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, BackgroundTasks, Query, status
+from sqlalchemy.orm import Session
+from pydantic import BaseModel
+
+from app.core.config import settings
+from app.core.security import get_current_user
+from app.db.session import get_db
+from app.models.user import User
+from app.models.learning_resource import LearningResource, DocumentChunk
+from app.models.flashcard import Flashcard
+from app.models.quiz import Quiz
+
+from app.services.document_processor import extract_text, split_into_chunks, parse_page_number
+from app.services.rag_service import embed_chunks, generate_rag_answer
+from app.services.study_tools_service import generate_summary, generate_flashcards, generate_quiz
+from app.services.recommendation_service import get_recommendations
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+ALLOWED_TYPES = {"pdf", "docx", "pptx"}
+
+
+# ---------------------------------------------------------------------------
+# Pydantic schemas (inline — same style as career.py)
+# ---------------------------------------------------------------------------
+
+class RAGSearchRequest(BaseModel):
+    question: str
+    resource_id: Optional[str] = None
+    include_web: bool = True
+
+
+class FlashcardGenerateRequest(BaseModel):
+    count: int = 10
+
+
+class QuizGenerateRequest(BaseModel):
+    question_count: int = 5
+    difficulty: str = "medium"
+
+
+# ---------------------------------------------------------------------------
+# Background processing task
+# ---------------------------------------------------------------------------
+
+def _process_resource_bg(resource_id: str, db_factory):
+    """Background: extract text → chunk → embed → save."""
+    db: Session = db_factory()
+    try:
+        resource = db.query(LearningResource).filter(
+            LearningResource.id == resource_id
+        ).first()
+        if not resource:
+            return
+
+        resource.processing_status = "processing"
+        db.commit()
+
+        text = extract_text(resource.file_path, resource.resource_type)
+        resource.content = text
+
+        chunks_text = split_into_chunks(text)
+        db.query(DocumentChunk).filter(
+            DocumentChunk.resource_id == resource_id
+        ).delete()
+        db.commit()
+
+        chunk_objs = []
+        for idx, chunk_text in enumerate(chunks_text):
+            chunk = DocumentChunk(
+                resource_id=resource.id,
+                chunk_index=idx,
+                content=chunk_text,
+                page_number=parse_page_number(chunk_text),
+            )
+            db.add(chunk)
+            chunk_objs.append(chunk)
+        db.flush()
+
+        embed_chunks(chunk_objs)
+        db.commit()
+
+        resource.processing_status = "completed"
+        db.commit()
+        logger.info(f"Resource {resource_id} processed: {len(chunk_objs)} chunks.")
+
+    except Exception as e:
+        logger.exception(f"Error processing resource {resource_id}: {e}")
+        try:
+            resource = db.query(LearningResource).filter(
+                LearningResource.id == resource_id
+            ).first()
+            if resource:
+                resource.processing_status = "failed"
+                resource.error_message = str(e)
+                db.commit()
+        except Exception:
+            pass
+    finally:
+        db.close()
+
+
+# ---------------------------------------------------------------------------
+# Helper — serialize a resource to dict
+# ---------------------------------------------------------------------------
+
+def _resource_dict(resource: LearningResource, chunk_count: int = 0) -> dict:
+    return {
+        "id": str(resource.id),
+        "title": resource.title,
+        "resource_type": resource.resource_type,
+        "subject": resource.subject,
+        "topic": resource.topic,
+        "file_size": resource.file_size,
+        "processing_status": resource.processing_status,
+        "error_message": resource.error_message,
+        "summary": resource.summary,
+        "created_at": resource.created_at.isoformat(),
+        "chunk_count": chunk_count,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Upload
+# ---------------------------------------------------------------------------
+
+@router.post("/resources/upload")
+async def upload_resource(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    title: str = Form(...),
+    subject: str = Form(default=""),
+    topic: str = Form(default=""),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ext = (file.filename or "").rsplit(".", 1)[-1].lower()
+    if ext not in ALLOWED_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported file type '{ext}'. Allowed: {', '.join(ALLOWED_TYPES)}"
+        )
+
+    content = await file.read()
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    if len(content) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File exceeds {settings.MAX_UPLOAD_SIZE_MB} MB limit"
+        )
+
+    upload_dir = os.path.join(settings.UPLOAD_DIR, str(current_user.id))
+    os.makedirs(upload_dir, exist_ok=True)
+    file_path = os.path.join(upload_dir, file.filename)
+    with open(file_path, "wb") as f:
+        f.write(content)
+
+    resource = LearningResource(
+        user_id=current_user.id,
+        title=title,
+        resource_type=ext,
+        file_path=file_path,
+        file_size=len(content),
+        subject=subject or None,
+        topic=topic or None,
+        processing_status="processing",
+    )
+    db.add(resource)
+    db.commit()
+    db.refresh(resource)
+
+    # Process synchronously — reliable on all platforms
+    try:
+        text = extract_text(file_path, ext)
+        resource.content = text
+
+        chunks_text = split_into_chunks(text)
+        chunk_objs = []
+        for idx, chunk_text in enumerate(chunks_text):
+            chunk = DocumentChunk(
+                resource_id=resource.id,
+                chunk_index=idx,
+                content=chunk_text,
+                page_number=parse_page_number(chunk_text),
+            )
+            db.add(chunk)
+            chunk_objs.append(chunk)
+        db.flush()
+
+        embed_chunks(chunk_objs)
+        resource.processing_status = "completed"
+        db.commit()
+        db.refresh(resource)
+        logger.info(f"Resource {resource.id} processed: {len(chunk_objs)} chunks.")
+
+    except Exception as e:
+        logger.exception(f"Processing failed for {resource.id}: {e}")
+        resource.processing_status = "failed"
+        resource.error_message = str(e)
+        db.commit()
+
+    return {
+        "id": str(resource.id),
+        "title": resource.title,
+        "resource_type": resource.resource_type,
+        "file_size": resource.file_size,
+        "processing_status": resource.processing_status,
+        "message": "File uploaded and processed." if resource.processing_status == "completed" else f"Processing failed: {resource.error_message}",
+    }
+
+
+# ---------------------------------------------------------------------------
+# List / Get / Delete / Reprocess
+# ---------------------------------------------------------------------------
+
+@router.get("/resources")
+def list_resources(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    resources = db.query(LearningResource).filter(
+        LearningResource.user_id == current_user.id
+    ).order_by(LearningResource.created_at.desc()).all()
+
+    result = []
+    for r in resources:
+        chunk_count = db.query(DocumentChunk).filter(
+            DocumentChunk.resource_id == r.id
+        ).count()
+        result.append(_resource_dict(r, chunk_count))
+    return result
+
+
+@router.get("/resources/{resource_id}")
+def get_resource(
+    resource_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    resource = db.query(LearningResource).filter(
+        LearningResource.id == resource_id,
+        LearningResource.user_id == current_user.id,
+    ).first()
+    if not resource:
+        raise HTTPException(status_code=404, detail="Resource not found")
+
+    chunk_count = db.query(DocumentChunk).filter(
+        DocumentChunk.resource_id == resource.id
+    ).count()
+    return _resource_dict(resource, chunk_count)
+
+
+@router.delete("/resources/{resource_id}")
+def delete_resource(
+    resource_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    resource = db.query(LearningResource).filter(
+        LearningResource.id == resource_id,
+        LearningResource.user_id == current_user.id,
+    ).first()
+    if not resource:
+        raise HTTPException(status_code=404, detail="Resource not found")
+
+    if resource.file_path and os.path.exists(resource.file_path):
+        try:
+            os.remove(resource.file_path)
+        except Exception:
+            pass
+
+    db.delete(resource)
+    db.commit()
+    return {"message": "Resource deleted successfully"}
+
+
+@router.post("/resources/{resource_id}/process")
+def trigger_processing(
+    resource_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    resource = db.query(LearningResource).filter(
+        LearningResource.id == resource_id,
+        LearningResource.user_id == current_user.id,
+    ).first()
+    if not resource:
+        raise HTTPException(status_code=404, detail="Resource not found")
+
+    resource.processing_status = "processing"
+    db.commit()
+
+    try:
+        text = extract_text(resource.file_path, resource.resource_type)
+        resource.content = text
+        db.query(DocumentChunk).filter(DocumentChunk.resource_id == resource.id).delete()
+        db.commit()
+
+        chunks_text = split_into_chunks(text)
+        chunk_objs = []
+        for idx, chunk_text in enumerate(chunks_text):
+            chunk = DocumentChunk(
+                resource_id=resource.id,
+                chunk_index=idx,
+                content=chunk_text,
+                page_number=parse_page_number(chunk_text),
+            )
+            db.add(chunk)
+            chunk_objs.append(chunk)
+        db.flush()
+        embed_chunks(chunk_objs)
+        resource.processing_status = "completed"
+        db.commit()
+        return {"message": f"Processing complete. {len(chunk_objs)} chunks created."}
+    except Exception as e:
+        resource.processing_status = "failed"
+        resource.error_message = str(e)
+        db.commit()
+        raise HTTPException(status_code=500, detail=f"Processing failed: {str(e)}")
+
+
+# ---------------------------------------------------------------------------
+# RAG Search
+# ---------------------------------------------------------------------------
+
+@router.post("/rag/search")
+def rag_search(
+    request: RAGSearchRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not request.question.strip():
+        raise HTTPException(status_code=400, detail="Question cannot be empty")
+
+    return generate_rag_answer(
+        question=request.question,
+        db=db,
+        user_id=str(current_user.id),
+        resource_id=request.resource_id,
+        include_web=request.include_web,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Summary
+# ---------------------------------------------------------------------------
+
+@router.post("/resources/{resource_id}/summary")
+def get_summary(
+    resource_id: str,
+    regenerate: bool = Query(default=False),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    resource = db.query(LearningResource).filter(
+        LearningResource.id == resource_id,
+        LearningResource.user_id == current_user.id,
+    ).first()
+    if not resource:
+        raise HTTPException(status_code=404, detail="Resource not found")
+
+    if resource.summary and not regenerate:
+        return {"summary": resource.summary, "cached": True}
+
+    if resource.processing_status != "completed":
+        raise HTTPException(
+            status_code=400,
+            detail="Resource processing not complete yet. Wait for status 'completed'."
+        )
+
+    summary = generate_summary(resource)
+    resource.summary = summary
+    db.commit()
+    return {"summary": summary, "cached": False}
+
+
+# ---------------------------------------------------------------------------
+# Flashcards
+# ---------------------------------------------------------------------------
+
+@router.post("/resources/{resource_id}/flashcards")
+def create_flashcards(
+    resource_id: str,
+    request: FlashcardGenerateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    resource = db.query(LearningResource).filter(
+        LearningResource.id == resource_id,
+        LearningResource.user_id == current_user.id,
+    ).first()
+    if not resource:
+        raise HTTPException(status_code=404, detail="Resource not found")
+
+    if resource.processing_status != "completed":
+        raise HTTPException(status_code=400, detail="Resource processing not complete")
+
+    flashcards = generate_flashcards(resource, db, current_user.id, request.count)
+
+    return {
+        "count": len(flashcards),
+        "flashcards": [
+            {
+                "id": str(fc.id),
+                "front": fc.front,
+                "back": fc.back,
+                "difficulty": fc.difficulty,
+                "subject": fc.subject,
+                "topic": fc.topic,
+                "created_at": fc.created_at.isoformat(),
+            }
+            for fc in flashcards
+        ],
+    }
+
+
+@router.get("/resources/{resource_id}/flashcards")
+def list_flashcards(
+    resource_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    resource = db.query(LearningResource).filter(
+        LearningResource.id == resource_id,
+        LearningResource.user_id == current_user.id,
+    ).first()
+    if not resource:
+        raise HTTPException(status_code=404, detail="Resource not found")
+
+    flashcards = db.query(Flashcard).filter(
+        Flashcard.resource_id == resource.id,
+        Flashcard.user_id == current_user.id,
+    ).order_by(Flashcard.created_at.desc()).all()
+
+    return [
+        {
+            "id": str(fc.id),
+            "front": fc.front,
+            "back": fc.back,
+            "difficulty": fc.difficulty,
+            "subject": fc.subject,
+            "topic": fc.topic,
+            "created_at": fc.created_at.isoformat(),
+        }
+        for fc in flashcards
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Quiz
+# ---------------------------------------------------------------------------
+
+@router.post("/resources/{resource_id}/quiz")
+def create_quiz(
+    resource_id: str,
+    request: QuizGenerateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    resource = db.query(LearningResource).filter(
+        LearningResource.id == resource_id,
+        LearningResource.user_id == current_user.id,
+    ).first()
+    if not resource:
+        raise HTTPException(status_code=404, detail="Resource not found")
+
+    if resource.processing_status != "completed":
+        raise HTTPException(status_code=400, detail="Resource processing not complete")
+
+    quiz = generate_quiz(resource, db, current_user.id, request.question_count, request.difficulty)
+    if not quiz:
+        raise HTTPException(status_code=500, detail="Failed to generate quiz. Try again.")
+
+    return {
+        "id": str(quiz.id),
+        "title": quiz.title,
+        "subject": quiz.subject,
+        "topic": quiz.topic,
+        "difficulty": quiz.difficulty,
+        "time_limit_minutes": quiz.time_limit_minutes,
+        "question_count": len(quiz.questions),
+        "questions": [
+            {
+                "id": str(q.id),
+                "question_text": q.question_text,
+                "options": q.options,
+                "correct_answer": q.correct_answer,
+                "explanation": q.explanation,
+                "points": q.points,
+            }
+            for q in quiz.questions
+        ],
+        "created_at": quiz.created_at.isoformat(),
+    }
+
+
+@router.get("/resources/{resource_id}/quizzes")
+def list_quizzes(
+    resource_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    resource = db.query(LearningResource).filter(
+        LearningResource.id == resource_id,
+        LearningResource.user_id == current_user.id,
+    ).first()
+    if not resource:
+        raise HTTPException(status_code=404, detail="Resource not found")
+
+    quizzes = db.query(Quiz).filter(
+        Quiz.resource_id == resource.id,
+        Quiz.user_id == current_user.id,
+    ).order_by(Quiz.created_at.desc()).all()
+
+    return [
+        {
+            "id": str(q.id),
+            "title": q.title,
+            "subject": q.subject,
+            "difficulty": q.difficulty,
+            "question_count": len(q.questions),
+            "time_limit_minutes": q.time_limit_minutes,
+            "created_at": q.created_at.isoformat(),
+        }
+        for q in quizzes
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Recommendations
+# ---------------------------------------------------------------------------
+
+@router.get("/recommendations")
+def resource_recommendations(
+    topic: str = Query(..., description="Topic to get recommendations for"),
+    subject: str = Query(default=""),
+    types: str = Query(default="youtube,course,book"),
+    count: int = Query(default=8, ge=1, le=20),
+    current_user: User = Depends(get_current_user),
+):
+    type_list = [t.strip() for t in types.split(",") if t.strip()]
+    recommendations = get_recommendations(topic, subject, type_list, count)
+    return {"topic": topic, "recommendations": recommendations}

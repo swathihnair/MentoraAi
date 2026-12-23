@@ -118,6 +118,81 @@ class ApiService {
     })
     return response.data
   }
+
+  // ── Study Hub ────────────────────────────────────────────────────────────
+
+  async uploadResource(formData: FormData) {
+    const response = await this.client.post('/study/resources/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+    return response.data
+  }
+
+  async listResources() {
+    const response = await this.client.get('/study/resources')
+    return response.data
+  }
+
+  async getResource(id: string) {
+    const response = await this.client.get(`/study/resources/${id}`)
+    return response.data
+  }
+
+  async deleteResource(id: string) {
+    const response = await this.client.delete(`/study/resources/${id}`)
+    return response.data
+  }
+
+  async processResource(id: string) {
+    const response = await this.client.post(`/study/resources/${id}/process`)
+    return response.data
+  }
+
+  async ragSearch(question: string, resourceId?: string, includeWeb = true) {
+    const response = await this.client.post('/study/rag/search', {
+      question,
+      resource_id: resourceId || null,
+      include_web: includeWeb,
+    })
+    return response.data
+  }
+
+  async getSummary(resourceId: string, regenerate = false) {
+    const response = await this.client.post(
+      `/study/resources/${resourceId}/summary?regenerate=${regenerate}`
+    )
+    return response.data
+  }
+
+  async generateFlashcards(resourceId: string, count = 10) {
+    const response = await this.client.post(`/study/resources/${resourceId}/flashcards`, { count })
+    return response.data
+  }
+
+  async listFlashcards(resourceId: string) {
+    const response = await this.client.get(`/study/resources/${resourceId}/flashcards`)
+    return response.data
+  }
+
+  async generateQuiz(resourceId: string, questionCount = 5, difficulty = 'medium') {
+    const response = await this.client.post(`/study/resources/${resourceId}/quiz`, {
+      question_count: questionCount,
+      difficulty,
+    })
+    return response.data
+  }
+
+  async listQuizzes(resourceId: string) {
+    const response = await this.client.get(`/study/resources/${resourceId}/quizzes`)
+    return response.data
+  }
+
+  async getRecommendations(topic: string, subject = '', types = 'youtube,course,book', count = 8) {
+    const response = await this.client.get('/study/recommendations', {
+      params: { topic, subject, types, count },
+    })
+    return response.data
+  }
 }
 
 export default new ApiService()
