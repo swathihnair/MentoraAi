@@ -133,7 +133,7 @@ class AcademicDashboardResponse(BaseModel):
 class UpcomingSubjectInput(BaseModel):
     subject_name: str = Field(min_length=1, max_length=300)
     course_code: Optional[str] = None
-    credits: float = Field(gt=0, le=20)
+    credits: int = Field(gt=0, le=5)
 
 
 class RemainingSemesterInput(BaseModel):

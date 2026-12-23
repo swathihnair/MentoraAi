@@ -74,7 +74,7 @@ export default function AcademicIntelligence() {
 
       {activeTab === 'dashboard' && <CGPADashboard dashboard={dashboard} loading={loading} />}
       {activeTab === 'upload' && <SemesterGradeUpload gradeCards={gradeCards} onChanged={refresh} />}
-      {activeTab === 'target' && <TargetCGPAPredictor />}
+      {activeTab === 'target' && <TargetCGPAPredictor gradeCards={gradeCards} />}
     </div>
   )
 }

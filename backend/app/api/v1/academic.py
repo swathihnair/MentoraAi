@@ -244,6 +244,16 @@ def target_predictor(
         SemesterGradeCard.user_id == current_user.id,
         SemesterGradeCard.verified == True,
     ).all()
+    recorded_semesters = {card.semester for card in cards}
+    already_recorded = recorded_semesters.intersection(
+        semester.semester for semester in payload.remaining_semesters
+    )
+    if already_recorded:
+        semester = min(already_recorded)
+        raise HTTPException(
+            status_code=400,
+            detail=f"S{semester} already has a saved grade card and cannot be predicted as a remaining semester.",
+        )
     dashboard = calculate_academic_dashboard(cards)
     current_cgpa = dashboard["current_cgpa"]
     current_credits = dashboard["cgpa_credits"]
@@ -254,6 +264,8 @@ def target_predictor(
     for remaining in payload.remaining_semesters:
         semester_subjects = [subject.model_dump() for subject in remaining.subjects]
         semester_credits = sum(subject["credits"] for subject in semester_subjects)
+        if any(subject["credits"] <= 0 for subject in semester_subjects):
+            raise HTTPException(status_code=400, detail="Every remaining subject must have positive credits.")
         remaining_credits += semester_credits
         remaining_semesters.append({
             "semester": remaining.semester,
@@ -264,11 +276,15 @@ def target_predictor(
         raise HTTPException(status_code=400, detail="Remaining semesters must contain positive credits.")
 
     required_remaining_points = payload.target_cgpa * (current_credits + remaining_credits) - current_points
+    required_remaining_points = max(0.0, required_remaining_points)
     required_remaining_gpa = required_remaining_points / remaining_credits
-    achievable = required_remaining_gpa >= 0 and required_remaining_gpa <= 10
+    achievable = payload.target_cgpa <= 10 and required_remaining_gpa >= 0 and required_remaining_gpa <= 10
 
     maximum_remaining_gpa = 10.0
-    maximum_cgpa = (current_points + remaining_credits * maximum_remaining_gpa) / (current_credits + remaining_credits)
+    maximum_cgpa = min(
+        10.0,
+        (current_points + remaining_credits * maximum_remaining_gpa) / (current_credits + remaining_credits),
+    )
 
     semesters = []
     if achievable:
@@ -301,8 +317,8 @@ def target_predictor(
             })
 
     alternatives = []
-    for candidate in (7.0, 7.5, 8.0, 8.5, 9.0, 9.5):
-        if candidate <= maximum_cgpa and candidate not in alternatives:
+    for candidate in (7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0):
+        if candidate <= maximum_cgpa + 0.001 and candidate not in alternatives:
             alternatives.append(candidate)
 
     return TargetPredictionResponse.model_validate({

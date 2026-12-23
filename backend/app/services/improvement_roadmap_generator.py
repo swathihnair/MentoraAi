@@ -5,7 +5,7 @@ Generates personalized improvement roadmaps based on gap analysis.
 """
 
 import logging
-from typing import Dict, List
+from typing import Dict, List, Optional
 from sqlalchemy.orm import Session
 from uuid import UUID
 from datetime import datetime

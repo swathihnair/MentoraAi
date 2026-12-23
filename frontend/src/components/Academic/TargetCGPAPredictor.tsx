@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react'
-import academicApi from '@/services/academicApi'
+import academicApi, { GradeCard } from '@/services/academicApi'
 
 interface SubjectRow {
   subject_name: string
@@ -31,7 +31,24 @@ interface Prediction {
   semesters: Array<{ semester: number; required_sgpa: number; subjects: Recommendation[] }>
 }
 
-export default function TargetCGPAPredictor() {
+const gradeOptions = ['P', 'D', 'C', 'C+', 'B', 'B+', 'A', 'A+', 'S']
+const gradePoints: Record<string, number> = {
+  P: 5.5,
+  D: 6,
+  C: 6.5,
+  'C+': 7,
+  B: 7.5,
+  'B+': 8,
+  A: 8.5,
+  'A+': 9,
+  S: 10,
+}
+
+interface Props {
+  gradeCards: GradeCard[]
+}
+
+export default function TargetCGPAPredictor({ gradeCards }: Props) {
   const [target, setTarget] = useState(8)
   const [selectedSemesters, setSelectedSemesters] = useState<number[]>([5])
   const [subjects, setSubjects] = useState<Record<number, SubjectRow[]>>({
@@ -40,6 +57,30 @@ export default function TargetCGPAPredictor() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [prediction, setPrediction] = useState<Prediction | null>(null)
+  const [plannedGrades, setPlannedGrades] = useState<Record<string, string>>({})
+  const recordedSemesters = new Set(gradeCards.map((card) => card.semester))
+  const availableSemesters = Array.from({ length: 8 }, (_, index) => index + 1)
+    .filter((semester) => !recordedSemesters.has(semester))
+
+  useEffect(() => {
+    setSelectedSemesters((current) => {
+      const remaining = current.filter((semester) => availableSemesters.includes(semester))
+      return remaining.length > 0 ? remaining : availableSemesters.slice(0, 1)
+    })
+  }, [gradeCards])
+
+  useEffect(() => {
+    setSubjects((current) => {
+      if (selectedSemesters.every((semester) => current[semester])) return current
+      const next = { ...current }
+      selectedSemesters.forEach((semester) => {
+        if (!next[semester]) {
+          next[semester] = [{ subject_name: '', course_code: '', credits: 4 }]
+        }
+      })
+      return next
+    })
+  }, [selectedSemesters])
 
   const toggleSemester = (semester: number) => {
     setSelectedSemesters((current) => {
@@ -62,7 +103,7 @@ export default function TargetCGPAPredictor() {
   const updateSubject = (semester: number, index: number, field: keyof SubjectRow, value: string | number) => {
     setSubjects((all) => ({
       ...all,
-      [semester]: all[semester].map((row, rowIndex) =>
+      [semester]: (all[semester] || []).map((row, rowIndex) =>
         rowIndex === index ? { ...row, [field]: value } : row
       ),
     }))
@@ -71,20 +112,24 @@ export default function TargetCGPAPredictor() {
   const addSubject = (semester: number) => {
     setSubjects((all) => ({
       ...all,
-      [semester]: [...all[semester], { subject_name: '', course_code: '', credits: 4 }],
+      [semester]: [...(all[semester] || []), { subject_name: '', course_code: '', credits: 4 }],
     }))
   }
 
   const removeSubject = (semester: number, index: number) => {
     setSubjects((all) => ({
       ...all,
-      [semester]: all[semester].filter((_, rowIndex) => rowIndex !== index),
+      [semester]: (all[semester] || []).filter((_, rowIndex) => rowIndex !== index),
     }))
   }
 
   const calculate = async () => {
     setError('')
     setPrediction(null)
+    if (!Number.isFinite(target) || target < 0 || target > 10) {
+      setError('Desired final CGPA must be between 0 and 10.')
+      return
+    }
     if (selectedSemesters.length === 0) {
       setError('Select at least one remaining semester.')
       return
@@ -104,16 +149,56 @@ export default function TargetCGPAPredictor() {
       setError('Add at least one subject with a name.')
       return
     }
+    if (remaining_semesters.some((semester) =>
+      semester.subjects.some((subject) =>
+        !Number.isFinite(subject.credits) ||
+        subject.credits <= 0 ||
+        subject.credits > 5 ||
+        !Number.isInteger(subject.credits)
+      )
+    )) {
+      setError('Every subject credit must be a whole number between 1 and 5.')
+      return
+    }
 
     setLoading(true)
     try {
-      setPrediction(await academicApi.predictTarget({ target_cgpa: Number(target), remaining_semesters }))
+      const nextPrediction = await academicApi.predictTarget({ target_cgpa: Number(target), remaining_semesters })
+      const initialGrades: Record<string, string> = {}
+      nextPrediction.semesters.forEach((semester: any) => {
+        semester.subjects.forEach((subject: Recommendation, index: number) => {
+          initialGrades[`${semester.semester}-${index}`] = subject.recommended_grade
+        })
+      })
+      setPlannedGrades(initialGrades)
+      setPrediction(nextPrediction)
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Could not calculate the target CGPA.')
     } finally {
       setLoading(false)
     }
   }
+
+  const projectedCgpa = prediction
+    ? (() => {
+        let remainingPoints = 0
+        let remainingCredits = 0
+        prediction.semesters.forEach((semester) => {
+          semester.subjects.forEach((subject, index) => {
+            const key = `${semester.semester}-${index}`
+            const grade = plannedGrades[key] || subject.recommended_grade
+            remainingPoints += subject.credits * gradePoints[grade]
+            remainingCredits += subject.credits
+          })
+        })
+        const currentCredits = prediction.current_credits
+        const currentCgpa = prediction.current_cgpa ?? 0
+        const totalCredits = currentCredits + remainingCredits
+        return totalCredits > 0
+          ? Math.min(10, (currentCredits * currentCgpa + remainingPoints) / totalCredits)
+          : 0
+      })()
+    : null
 
   return (
     <div className="grid xl:grid-cols-2 gap-6">
@@ -127,7 +212,7 @@ export default function TargetCGPAPredictor() {
         <div className="mb-5">
           <p className="text-sm font-bold mb-2">Remaining semesters</p>
           <div className="flex flex-wrap gap-2">
-            {Array.from({ length: 8 }, (_, index) => index + 1).map((semester) => (
+            {availableSemesters.map((semester) => (
               <button
                 key={semester}
                 type="button"
@@ -140,6 +225,11 @@ export default function TargetCGPAPredictor() {
               </button>
             ))}
           </div>
+          {availableSemesters.length === 0 && (
+            <p className="mt-3 text-sm text-ink-light">
+              All semesters have saved grade cards. Remove a grade card to include that semester in a prediction.
+            </p>
+          )}
         </div>
 
         <div className="space-y-5">
@@ -156,7 +246,15 @@ export default function TargetCGPAPredictor() {
                   <div key={index} className="grid sm:grid-cols-[1.2fr_0.8fr_0.5fr_auto] gap-2">
                     <input className="input-comic py-2" placeholder="Subject name" value={subject.subject_name} onChange={(event) => updateSubject(semester, index, 'subject_name', event.target.value)} />
                     <input className="input-comic py-2" placeholder="Course code" value={subject.course_code} onChange={(event) => updateSubject(semester, index, 'course_code', event.target.value)} />
-                    <input className="input-comic py-2" type="number" min="0.5" max="20" step="0.5" value={subject.credits} onChange={(event) => updateSubject(semester, index, 'credits', Number(event.target.value))} />
+                    <select
+                      className="input-comic py-2"
+                      value={subject.credits}
+                      onChange={(event) => updateSubject(semester, index, 'credits', Number(event.target.value))}
+                    >
+                      {Array.from({ length: 5 }, (_, index) => index + 1).map((credit) => (
+                        <option key={credit} value={credit}>{credit}</option>
+                      ))}
+                    </select>
                     <button className="p-2 text-tomato" title="Remove subject" onClick={() => removeSubject(semester, index)} disabled={(subjects[semester] || []).length === 1}>
                       <Trash2 size={18} />
                     </button>
@@ -192,7 +290,7 @@ export default function TargetCGPAPredictor() {
               </p>
               {prediction.required_remaining_gpa !== undefined && (
                 <p className="mt-2">
-                  Required remaining GPA: <strong>{prediction.required_remaining_gpa.toFixed(2)}</strong>
+                  Minimum remaining GPA needed across all entered subjects: <strong>{prediction.required_remaining_gpa.toFixed(2)}</strong>
                 </p>
               )}
               <p>
@@ -209,6 +307,15 @@ export default function TargetCGPAPredictor() {
               <p className="text-sm text-tomato">Prediction is provisional because: {prediction.incomplete_reason}</p>
             )}
 
+            {projectedCgpa !== null && (
+              <div className={`border-2 border-ink rounded-lg p-4 ${projectedCgpa >= prediction.target_cgpa ? 'bg-teal/10' : 'bg-mustard/10'}`}>
+                <p className="font-bold text-lg">Your planned final CGPA: {projectedCgpa.toFixed(2)}</p>
+                <p className="text-sm text-ink-light">
+                  Toggle grades below to see how each subject plan changes the final CGPA.
+                </p>
+              </div>
+            )}
+
             {prediction.semesters.map((semester) => (
               <div key={semester.semester}>
                 <h3 className="font-bold mb-2">S{semester.semester} · Required SGPA {semester.required_sgpa.toFixed(2)}</h3>
@@ -220,6 +327,7 @@ export default function TargetCGPAPredictor() {
                         <th className="text-left p-2">Course code</th>
                         <th className="text-left p-2">Credits</th>
                         <th className="text-left p-2">Recommended grade</th>
+                        <th className="text-left p-2">Plan grade</th>
                         <th className="text-left p-2">Grade point</th>
                         <th className="text-left p-2">Minimum marks</th>
                       </tr>
@@ -231,7 +339,23 @@ export default function TargetCGPAPredictor() {
                           <td className="p-2">{subject.course_code || '—'}</td>
                           <td className="p-2">{subject.credits}</td>
                           <td className="p-2 font-bold text-cobalt">{subject.recommended_grade}</td>
-                          <td className="p-2">{subject.grade_point}</td>
+                          <td className="p-2">
+                            <select
+                              className="input-comic py-2"
+                              value={plannedGrades[`${semester.semester}-${index}`] || subject.recommended_grade}
+                              onChange={(event) => setPlannedGrades((current) => ({
+                                ...current,
+                                [`${semester.semester}-${index}`]: event.target.value,
+                              }))}
+                            >
+                              {gradeOptions.map((grade) => (
+                                <option key={grade} value={grade}>{grade}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="p-2">
+                            {gradePoints[plannedGrades[`${semester.semester}-${index}`] || subject.recommended_grade].toFixed(1)}
+                          </td>
                           <td className="p-2">{subject.minimum_marks}</td>
                         </tr>
                       ))}

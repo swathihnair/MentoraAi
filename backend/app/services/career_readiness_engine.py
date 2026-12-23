@@ -5,7 +5,7 @@ Calculates role-based career readiness scores by combining LeetCode and GitHub a
 """
 
 import logging
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 from sqlalchemy.orm import Session
 from uuid import UUID
 from datetime import datetime
