@@ -3,18 +3,17 @@
 import uuid
 from datetime import datetime
 from sqlalchemy import Column, String, Integer, Float, ForeignKey, DateTime, Text, JSON, Boolean
-from sqlalchemy import Uuid as UUID
 from sqlalchemy.orm import relationship
 
-from app.db.base_class import Base
+from app.db.base_class import Base, GUID
 
 
 class ATSAnalysis(Base):
     """Store ATS analysis results for resume vs job description"""
     __tablename__ = "ats_analyses"
     
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    user_id = Column(GUID(), ForeignKey("users.id"), nullable=False)
     
     # Resume and Job Description
     original_resume_path = Column(String(500))  # Supabase storage path
@@ -50,8 +49,8 @@ class ATSSuggestion(Base):
     """Store AI-generated suggestions for resume improvement"""
     __tablename__ = "ats_suggestions"
     
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    analysis_id = Column(UUID(as_uuid=True), ForeignKey("ats_analyses.id"), nullable=False)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    analysis_id = Column(GUID(), ForeignKey("ats_analyses.id"), nullable=False)
     
     # Suggestion details
     section = Column(String(100))  # professional_summary, technical_skills, experience, education, achievements, grammar
@@ -73,8 +72,8 @@ class CorrectedResume(Base):
     """Store the final corrected resume"""
     __tablename__ = "corrected_resumes"
     
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    analysis_id = Column(UUID(as_uuid=True), ForeignKey("ats_analyses.id"), nullable=False)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    analysis_id = Column(GUID(), ForeignKey("ats_analyses.id"), nullable=False)
     
     # Corrected content
     corrected_text = Column(Text)  # Plain text version

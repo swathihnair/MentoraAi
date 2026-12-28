@@ -2,7 +2,7 @@
 AI Service for Module 1 – AI Tutor & Adaptive Learning Memory.
 
 Provider priority:
-  1. Google Gemini  (set GOOGLE_API_KEY or GEMINI_API_KEY in .env)
+  1. Groq           (set GROQ_API_KEY in .env)
   2. OpenAI         (set OPENAI_API_KEY in .env)
   3. Rule-based fallback (zero config, always works)
 """
@@ -16,30 +16,34 @@ from typing import List, Dict, Any
 # ── Provider selection ────────────────────────────────────────────────────────
 
 def _pick_provider() -> str:
-    if os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY"):
-        return "gemini"
+    if os.getenv("GROQ_API_KEY"):
+        return "groq"
     if os.getenv("OPENAI_API_KEY"):
         return "openai"
     return "fallback"
 
 
-# ── Gemini ────────────────────────────────────────────────────────────────────
+# ── Groq ──────────────────────────────────────────────────────────────────────
 
-def _call_gemini(messages: List[Dict[str, str]], system_prompt: str) -> str:
-    import google.generativeai as genai  # type: ignore
-    api_key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY", "")
-    genai.configure(api_key=api_key)
-    model = genai.GenerativeModel(
-        model_name="gemini-1.5-flash",
-        system_instruction=system_prompt,
+def _call_groq(messages: List[Dict[str, str]], system_prompt: str) -> str:
+    import requests
+    full = [{"role": "system", "content": system_prompt}] + messages
+    resp = requests.post(
+        "https://api.groq.com/openai/v1/chat/completions",
+        headers={
+            "Authorization": f"Bearer {os.getenv('GROQ_API_KEY', '')}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
+            "messages": full,
+            "max_tokens": 800,
+            "temperature": 0.7,
+        },
+        timeout=60,
     )
-    history = []
-    for m in messages[:-1]:
-        history.append({"role": "user" if m["role"] == "user" else "model",
-                        "parts": [m["content"]]})
-    chat = model.start_chat(history=history)
-    response = chat.send_message(messages[-1]["content"])
-    return response.text
+    resp.raise_for_status()
+    return resp.json()["choices"][0]["message"]["content"] or ""
 
 
 # ── OpenAI ────────────────────────────────────────────────────────────────────
@@ -86,7 +90,7 @@ _GENERIC = ("I'm your AI Tutor! 🎓 Ask me anything from your syllabus.\n\n"
             "Try:\n- *\"Explain dynamic programming\"*\n"
             "- *\"Difference between TCP and UDP\"*\n"
             "- *\"How does a BST work?\"*\n\n"
-            "Add `GOOGLE_API_KEY` to `.env` for full AI-powered answers.")
+            "Add `GROQ_API_KEY` to `.env` for full AI-powered answers.")
 
 
 def _call_fallback(messages: List[Dict[str, str]]) -> str:
@@ -105,7 +109,7 @@ def _call_fallback(messages: List[Dict[str, str]]) -> str:
             f"1. **Fundamentals** – Make sure you're clear on the basic definition.\n"
             f"2. **Examples** – Real-world examples make concepts stick.\n"
             f"3. **Practice** – Test yourself with past papers or mock quizzes.\n\n"
-            f"Add `GOOGLE_API_KEY` to `.env` for fully personalised answers! 🚀")
+            f"Add `GROQ_API_KEY` to `.env` for fully personalised answers! 🚀")
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
@@ -136,8 +140,8 @@ def generate_response(messages: List[Dict[str, str]], system_prompt: str,
                       explanation_style: str = "balanced") -> str:
     provider = _pick_provider()
     try:
-        if provider == "gemini":
-            return _call_gemini(messages, system_prompt)
+        if provider == "groq":
+            return _call_groq(messages, system_prompt)
         if provider == "openai":
             return _call_openai(messages, system_prompt)
     except Exception as exc:
