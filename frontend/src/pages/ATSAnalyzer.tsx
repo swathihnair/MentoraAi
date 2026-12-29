@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FileUp, Zap, CheckCircle, AlertCircle } from 'lucide-react'
+import { Zap, AlertCircle } from 'lucide-react'
 import ResumeUpload from '../components/ATS/ResumeUpload'
 import JobDescriptionInput from '../components/ATS/JobDescriptionInput'
 import ATSAnalysisReport from '../components/ATS/ATSAnalysisReport'
@@ -19,7 +19,7 @@ interface AnalysisState {
 }
 
 export default function ATSAnalyzer() {
-  const { user } = useAuth()
+  useAuth()
   const [currentStep, setCurrentStep] = useState<StepType>('upload')
   const [analysisState, setAnalysisState] = useState<AnalysisState>({})
   const [loading, setLoading] = useState(false)

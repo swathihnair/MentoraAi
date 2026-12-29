@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import api from '@/services/api'
 import {
   Briefcase, Github, Code2, TrendingUp, Target, AlertCircle,
-  CheckCircle2, Clock, ArrowRight, RefreshCw, ChevronRight,
+  CheckCircle2, Clock, ArrowRight, RefreshCw,
   BookOpen, Zap, Calendar
 } from 'lucide-react'
 

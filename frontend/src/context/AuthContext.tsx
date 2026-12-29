@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '@/services/api'
 import academicApi from '@/services/academicApi'
@@ -28,32 +28,58 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
   const navigate = useNavigate()
 
+  const clearSession = useCallback(() => {
+    localStorage.removeItem('token')
+    localStorage.removeItem('user')
+    api.setAuthToken(null)
+    academicApi.setAuthToken(null)
+    setUser(null)
+  }, [])
+
   useEffect(() => {
     const token = localStorage.getItem('token')
     const userStr = localStorage.getItem('user')
-    
-    if (token && userStr) {
-      try {
-        const user = JSON.parse(userStr)
-        setUser(user)
-        api.setAuthToken(token)
-        academicApi.setAuthToken(token)
-      } catch (error) {
-        console.error('Failed to parse user:', error)
-        localStorage.removeItem('token')
-        localStorage.removeItem('user')
-      }
+
+    if (!token) {
+      clearSession()
+      setLoading(false)
+      return
     }
-    setLoading(false)
-  }, [])
+
+    let cachedUser: User | null = null
+    try {
+      cachedUser = userStr ? JSON.parse(userStr) : null
+    } catch (error) {
+      console.error('Failed to parse cached user:', error)
+      localStorage.removeItem('user')
+    }
+
+    api.setAuthToken(token)
+    academicApi.setAuthToken(token)
+    api.getCurrentUser()
+      .then((userData) => {
+        localStorage.setItem('user', JSON.stringify(userData))
+        setUser(userData)
+      })
+      .catch((error: any) => {
+        if (error?.response?.status === 401) {
+          clearSession()
+          return
+        }
+
+        console.error('Failed to validate saved session:', error)
+        setUser(cachedUser)
+      })
+      .finally(() => setLoading(false))
+  }, [clearSession])
 
   const loadUser = async () => {
     try {
       const userData = await api.getCurrentUser()
       setUser(userData)
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to load user:', error)
-      localStorage.removeItem('token')
+      if (error?.response?.status === 401) clearSession()
     } finally {
       setLoading(false)
     }
@@ -104,11 +130,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const signOut = () => {
-    localStorage.removeItem('token')
-    localStorage.removeItem('user')
-    api.setAuthToken(null)
-    academicApi.setAuthToken(null)
-    setUser(null)
+    clearSession()
     navigate('/')
   }
 

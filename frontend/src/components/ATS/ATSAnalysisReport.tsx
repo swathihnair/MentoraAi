@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import { TrendingUp, AlertCircle, CheckCircle } from 'lucide-react'
+import { AlertCircle } from 'lucide-react'
 import ATSScoreCard from './ATSScoreCard'
 import MissingKeywords from './MissingKeywords'
 import api from '../../services/api'
@@ -20,7 +20,7 @@ export default function ATSAnalysisReport({
   targetRole,
   onAnalysisComplete,
   onError,
-  onLoading,
+  onLoading: _onLoading,
   onBack
 }: ATSAnalysisReportProps) {
   const [analysis, setAnalysis] = useState<any>(null)

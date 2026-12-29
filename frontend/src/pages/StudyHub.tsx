@@ -111,12 +111,14 @@ function UploadPanel({ onUploaded }: { onUploaded: () => void }) {
     setTitle(f.name.replace(/\.[^.]+$/, ''))
     const ext = f.name.split('.').pop()?.toLowerCase() ?? ''
     if (IMAGE_TYPES.has(ext)) {
-      const url = URL.createObjectURL(f)
-      setPreview(url)
+      setPreview(URL.createObjectURL(f))
     } else {
       setPreview(null)
     }
   }
+
+  // Revoke object URLs whenever the preview changes and on unmount.
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault()
@@ -288,7 +290,8 @@ function ResourceDetail({ resource, onBack }: { resource: Resource; onBack: () =
 
   const loadExisting = async () => {
     setLoadingFC(true)
-    try { setFlashcards(await api.listFlashcards(resource.id)) } catch {}
+    try { setFlashcards(await api.listFlashcards(resource.id)) }
+    catch (e: any) { setError(e?.response?.data?.detail || 'Failed to load flashcards') }
     finally { setLoadingFC(false) }
   }
 
@@ -306,13 +309,13 @@ function ResourceDetail({ resource, onBack }: { resource: Resource; onBack: () =
   }
 
   const handleFlashcardFlip = (fc: Flashcard) => {
-    setFlipped(p => {
-      const isNowFlipped = !p[fc.id]
-      if (isNowFlipped) {
-        api.reviewFlashcard(fc.id, true).catch(() => {})
-      }
-      return { ...p, [fc.id]: isNowFlipped }
-    })
+    const isNowFlipped = !flipped[fc.id]
+    setFlipped(p => ({ ...p, [fc.id]: isNowFlipped }))
+    if (isNowFlipped) {
+      api.reviewFlashcard(fc.id, true).catch((e: any) => {
+        setError(e?.response?.data?.detail || 'Failed to save flashcard review')
+      })
+    }
   }
 
   const handleQuizSubmit = async () => {
@@ -649,6 +652,7 @@ function RecommendationsPanel() {
   const [results, setResults] = useState<Recommendation[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const hasSelectedType = Object.values(types).some(Boolean)
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -684,7 +688,7 @@ function RecommendationsPanel() {
                 {typeIcon[t]} {t}s
               </label>
             ))}
-            <button type="submit" disabled={!topic.trim() || loading}
+            <button type="submit" disabled={!topic.trim() || !hasSelectedType || loading}
               className="ml-auto px-5 py-2 bg-cobalt text-white font-bold rounded-lg border-2 border-ink shadow-[3px_3px_0px_#1a1a2e] hover:-translate-y-0.5 transition-transform disabled:opacity-50 flex items-center gap-2">
               {loading ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />} Find Resources
             </button>
@@ -729,21 +733,27 @@ export default function StudyHub() {
   const [showUpload, setShowUpload] = useState(false)
   const [selected, setSelected] = useState<Resource | null>(null)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const needsPollingRef = useRef(false)
+  const [pageError, setPageError] = useState('')
 
   const fetchResources = async () => {
-    try { setResources(await api.listResources()) }
-    catch {}
+    try {
+      const loaded: Resource[] = await api.listResources()
+      setResources(loaded)
+      needsPollingRef.current = loaded.some(
+        r => r.processing_status === 'pending' || r.processing_status === 'processing'
+      )
+      setPageError('')
+    } catch (e: any) {
+      setPageError(e?.response?.data?.detail || 'Could not load your materials. Check your connection and sign-in.')
+    }
     finally { setLoadingResources(false) }
   }
 
   useEffect(() => {
-    fetchResources()
+    void fetchResources()
     pollRef.current = setInterval(() => {
-      setResources(prev => {
-        const needsPoll = prev.some(r => r.processing_status === 'pending' || r.processing_status === 'processing')
-        if (needsPoll) fetchResources()
-        return prev
-      })
+      if (needsPollingRef.current) void fetchResources()
     }, 4000)
     return () => { if (pollRef.current) clearInterval(pollRef.current) }
   }, [])
@@ -754,14 +764,18 @@ export default function StudyHub() {
       await api.deleteResource(id)
       setResources(p => p.filter(r => r.id !== id))
       if (selected?.id === id) setSelected(null)
-    } catch {}
+    } catch (e: any) {
+      setPageError(e?.response?.data?.detail || 'Failed to delete this material.')
+    }
   }
 
   const handleReprocess = async (id: string) => {
     try {
       await api.processResource(id)
-      setResources(p => p.map(r => r.id === id ? { ...r, processing_status: 'pending' } : r))
-    } catch {}
+      await fetchResources()
+    } catch (e: any) {
+      setPageError(e?.response?.data?.detail || 'Failed to reprocess this material.')
+    }
   }
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
@@ -785,6 +799,12 @@ export default function StudyHub() {
           <Plus size={18} /> Upload Material
         </button>
       </div>
+
+      {pageError && (
+        <div role="alert" className="bg-red-50 border-2 border-red-200 rounded-lg p-3 text-red-700 text-sm flex items-center gap-2">
+          <AlertCircle size={16} /> {pageError}
+        </div>
+      )}
 
       {/* Upload Panel */}
       {showUpload && (
@@ -816,7 +836,7 @@ export default function StudyHub() {
                 <Loader2 size={24} className="animate-spin" /> Loading materials…
               </div>
             )}
-            {!loadingResources && resources.length === 0 && (
+            {!loadingResources && resources.length === 0 && !pageError && (
               <div className="bg-white border-2 border-ink rounded-xl p-12 text-center shadow-[4px_4px_0px_#1a1a2e] space-y-3">
                 <GraduationCap size={48} className="mx-auto opacity-20" />
                 <p className="text-lg font-semibold text-gray-400">No materials yet</p>

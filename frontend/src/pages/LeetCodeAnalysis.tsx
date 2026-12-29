@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Code, TrendingUp, Target, BookOpen, Calendar, Award, RefreshCw, AlertCircle, CheckCircle } from 'lucide-react'
+import { Code, TrendingUp, Target, BookOpen, Award, RefreshCw, AlertCircle, CheckCircle } from 'lucide-react'
 import api from '@/services/api'
 
 interface LeetCodeProfile {
@@ -83,7 +83,7 @@ export default function LeetCodeAnalysis() {
           try {
             const roadmapResponse = await api.client.get('/leetcode/roadmap')
             setRoadmap(roadmapResponse.data)
-          } catch (err) {
+          } catch {
             console.log('No roadmap found')
           }
         }
@@ -125,7 +125,7 @@ export default function LeetCodeAnalysis() {
         await fetchCompleteData()
         setSyncing(false)
       }, 3000)
-    } catch (err: any) {
+    } catch {
       setError('Failed to sync profile')
       setSyncing(false)
     }
@@ -139,7 +139,7 @@ export default function LeetCodeAnalysis() {
       const response = await api.client.post('/leetcode/analyze')
       setAssessment(response.data)
       setActiveTab('assessment')
-    } catch (err: any) {
+    } catch {
       setError('Failed to analyze profile. Please sync first.')
     } finally {
       setAnalyzing(false)
@@ -154,7 +154,7 @@ export default function LeetCodeAnalysis() {
       setHasRoadmap(true)
       setRoadmap(response.data)
       setActiveTab('roadmap')
-    } catch (err: any) {
+    } catch {
       setError('Failed to generate roadmap. Please run analysis first.')
     }
   }
@@ -168,7 +168,7 @@ export default function LeetCodeAnalysis() {
       
       const roadmapResponse = await api.client.get('/leetcode/roadmap')
       setRoadmap(roadmapResponse.data)
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to update progress:', err)
     }
   }

@@ -38,13 +38,10 @@ export default function StudentSignupForm({
     register,
     handleSubmit,
     formState: { errors },
-    watch,
     reset
   } = useForm<SignupFormData>({
     resolver: zodResolver(signupSchema)
   })
-
-  const password = watch('password')
 
   const onSubmit = async (data: SignupFormData) => {
     setIsLoading(true)

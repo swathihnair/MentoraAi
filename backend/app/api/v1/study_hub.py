@@ -11,10 +11,9 @@ import logging
 from pathlib import PureWindowsPath
 from pathlib import PurePosixPath
 import uuid
-from typing import Optional, List
-from uuid import UUID
+from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, BackgroundTasks, Query, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query, status
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from typing import Literal
@@ -67,67 +66,6 @@ class FlashcardReviewRequest(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Background processing task
-# ---------------------------------------------------------------------------
-
-def _process_resource_bg(resource_id: str, db_factory):
-    """Background: extract text → chunk → embed → save."""
-    db: Session = db_factory()
-    try:
-        resource = db.query(LearningResource).filter(
-            LearningResource.id == resource_id
-        ).first()
-        if not resource:
-            return
-
-        resource.processing_status = "processing"
-        db.commit()
-
-        text = extract_text(resource.file_path, resource.resource_type)
-        resource.content = text
-
-        chunks_text = split_into_chunks(text)
-        db.query(DocumentChunk).filter(
-            DocumentChunk.resource_id == resource_id
-        ).delete()
-        db.commit()
-
-        chunk_objs = []
-        for idx, chunk_text in enumerate(chunks_text):
-            chunk = DocumentChunk(
-                resource_id=resource.id,
-                chunk_index=idx,
-                content=chunk_text,
-                page_number=parse_page_number(chunk_text),
-            )
-            db.add(chunk)
-            chunk_objs.append(chunk)
-        db.flush()
-
-        embed_chunks(chunk_objs)
-        db.commit()
-
-        resource.processing_status = "completed"
-        db.commit()
-        logger.info(f"Resource {resource_id} processed: {len(chunk_objs)} chunks.")
-
-    except Exception as e:
-        logger.exception(f"Error processing resource {resource_id}: {e}")
-        try:
-            resource = db.query(LearningResource).filter(
-                LearningResource.id == resource_id
-            ).first()
-            if resource:
-                resource.processing_status = "failed"
-                resource.error_message = str(e)
-                db.commit()
-        except Exception:
-            pass
-    finally:
-        db.close()
-
-
-# ---------------------------------------------------------------------------
 # Helper — serialize a resource to dict
 # ---------------------------------------------------------------------------
 
@@ -153,7 +91,6 @@ def _resource_dict(resource: LearningResource, chunk_count: int = 0) -> dict:
 
 @router.post("/resources/upload")
 async def upload_resource(
-    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     title: str = Form(...),
     subject: str = Form(default=""),

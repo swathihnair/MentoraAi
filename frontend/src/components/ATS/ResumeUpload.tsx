@@ -1,6 +1,5 @@
 import { useState, useRef } from 'react'
-import { Upload, AlertCircle, CheckCircle } from 'lucide-react'
-import { supabase } from '../../services/supabaseClient'
+import { Upload, CheckCircle } from 'lucide-react'
 
 interface ResumeUploadProps {
   onUpload: (data: { path: string; fileName: string }) => void

@@ -7,7 +7,6 @@ import {
   PlannerSubject,
   PlannerSubjectUnit,
   PlannerTopic,
-  PlannerTopicStatus,
   StudyAvailabilityPreferences,
   StudyAvailabilityPreferencesInput,
 } from '@/types/planner'

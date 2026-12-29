@@ -5,6 +5,7 @@ Suggests YouTube videos, courses, and books based on the student's topic.
 import json
 import re
 import logging
+import urllib.parse
 from typing import List, Dict, Optional
 
 from app.core.config import settings
@@ -81,21 +82,60 @@ def get_recommendations(
     resource_types: Optional[List[str]] = None,
     count: int = 8,
 ) -> List[Dict]:
-    if resource_types is None:
-        resource_types = ["youtube", "course", "book"]
+    selected_types = [
+        resource_type.strip().lower()
+        for resource_type in (resource_types or ["youtube", "course", "book"])
+        if resource_type.strip().lower() in {"youtube", "course", "book"}
+    ]
+    if not selected_types:
+        selected_types = ["youtube", "course", "book"]
 
     results = []
 
-    if "youtube" in resource_types:
+    if "youtube" in selected_types:
         query = f"{topic} {subject} tutorial lecture".strip()
         results.extend(_youtube_search(query, max_results=min(5, count)))
 
     remaining = count - len(results)
     if remaining > 0:
         for item in _llm_recommendations(topic, subject, count=remaining + 2):
-            if not resource_types or item.get("type", "").lower() in resource_types:
+            if (
+                item.get("type", "").lower() in selected_types
+                and str(item.get("url", "")).startswith(("https://", "http://"))
+            ):
                 results.append(item)
             if len(results) >= count:
                 break
+
+    existing_types = {item.get("type", "").lower() for item in results}
+    search_query = " ".join(part for part in (topic.strip(), subject.strip()) if part)
+    encoded_query = urllib.parse.quote_plus(search_query)
+    fallbacks = {
+        "youtube": {
+            "title": f"Search YouTube for {search_query}",
+            "url": f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(search_query + ' tutorial lecture')}",
+            "platform": "YouTube",
+        },
+        "course": {
+            "title": f"Find courses about {search_query}",
+            "url": f"https://www.coursera.org/search?query={encoded_query}",
+            "platform": "Coursera",
+        },
+        "book": {
+            "title": f"Find books about {search_query}",
+            "url": f"https://books.google.com/books?q={encoded_query}",
+            "platform": "Google Books",
+        },
+    }
+    for resource_type in selected_types:
+        if resource_type in existing_types or len(results) >= count:
+            continue
+        item = fallbacks[resource_type]
+        results.append({
+            "type": resource_type,
+            **item,
+            "description": f"Open live {item['platform']} search results for this study topic.",
+            "why": "Live search results; no API key is required.",
+        })
 
     return results[:count]
