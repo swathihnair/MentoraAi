@@ -129,6 +129,7 @@ class ApiService {
     conversation_id?: string | null
     subject?: string | null
     topic?: string | null
+    resource_id?: string | null
   }) {
     const r = await this.client.post('/tutor/chat', data)
     return r.data
@@ -242,6 +243,66 @@ class ApiService {
   async getRecommendations(topic: string, subject = '', types = 'youtube,course,book', count = 8) {
     const response = await this.client.get('/study/recommendations', {
       params: { topic, subject, types, count },
+    })
+    return response.data
+  }
+
+  // ── Quiz Attempts ─────────────────────────────────────────────────────────
+
+  async submitQuizAttempt(quizId: string, answers: Record<string, string>, timeTakenSeconds?: number) {
+    const response = await this.client.post(`/study/quizzes/${quizId}/submit`, {
+      answers,
+      time_taken_seconds: timeTakenSeconds,
+    })
+    return response.data
+  }
+
+  async getQuizAttempts(quizId: string) {
+    const response = await this.client.get(`/study/quizzes/${quizId}/attempts`)
+    return response.data
+  }
+
+  // ── Flashcard Review (spaced repetition) ─────────────────────────────────
+
+  async reviewFlashcard(flashcardId: string, wasCorrect: boolean) {
+    const response = await this.client.post(`/study/flashcards/${flashcardId}/review`, {
+      was_correct: wasCorrect,
+    })
+    return response.data
+  }
+
+  // ── AI Tutor ──────────────────────────────────────────────────────────────
+
+  async tutorChat(data: {
+    message: string
+    conversation_id?: string
+    subject?: string
+    topic?: string
+    resource_id?: string
+  }) {
+    const response = await this.client.post('/tutor/chat', data)
+    return response.data
+  }
+
+  async listTutorConversations() {
+    const response = await this.client.get('/tutor/conversations')
+    return response.data
+  }
+
+  async getTutorConversation(conversationId: string) {
+    const response = await this.client.get(`/tutor/conversations/${conversationId}`)
+    return Array.isArray(response.data) ? response.data : response.data.messages
+  }
+
+  async deleteTutorConversation(conversationId: string) {
+    const response = await this.client.delete(`/tutor/conversations/${conversationId}`)
+    return response.data
+  }
+
+  async submitTutorFeedback(messageId: string, wasHelpful: boolean, feedbackText?: string) {
+    const response = await this.client.post(`/tutor/feedback/${messageId}`, {
+      was_helpful: wasHelpful,
+      feedback_text: feedbackText,
     })
     return response.data
   }

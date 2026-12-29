@@ -1,263 +1,336 @@
-"""Module 1 – AI Tutor & Adaptive Learning Memory endpoints."""
-from __future__ import annotations
-
-import uuid
+"""
+AI Tutor API
+Endpoints:
+  POST   /tutor/chat                   — send a message (creates/continues conversation)
+  GET    /tutor/conversations           — list all conversations
+  GET    /tutor/conversations/{id}      — get messages in a conversation
+  DELETE /tutor/conversations/{id}      — delete a conversation
+  POST   /tutor/feedback/{message_id}   — submit helpful/not-helpful feedback
+"""
+import logging
 from datetime import datetime
-from typing import List, Optional
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from pydantic import BaseModel
 
 from app.core.security import get_current_user
 from app.db.session import get_db
 from app.models.user import User
-from app.models.student_profile import StudentProfile
-from app.models.tutor import TutorConversation, TutorMessage
 from app.models.learning_event import LearningEvent, MistakeRecord
+from app.models.tutor import TutorConversation
 from app.schemas.tutor import (
-    ChatRequest, ChatResponse,
-    ConversationCreate, ConversationDetail, ConversationResponse, ConversationUpdate,
-    LearningMemoryResponse, MessageFeedback, MessageResponse,
-    RevisionSuggestion, WeakTopicItem,
+    ConversationCreate,
+    ConversationUpdate,
+    LearningMemoryResponse,
+    MessageFeedback,
+    RevisionSuggestion,
+    WeakTopicItem,
 )
-from app.services.ai_service import (
-    build_system_prompt, generate_response,
-    detect_weak_topics, generate_revision_suggestions,
-)
+from app.services.ai_service import detect_weak_topics, generate_revision_suggestions
+from app.services import tutor_service
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-# ── helpers ───────────────────────────────────────────────────────────────────
+# ── Schemas ──────────────────────────────────────────────────────────────────
 
-def _profile(db: Session, user_id) -> Optional[StudentProfile]:
-    return db.query(StudentProfile).filter(StudentProfile.user_id == user_id).first()
+class ChatRequest(BaseModel):
+    message: str
+    conversation_id: Optional[str] = None
+    subject: Optional[str] = None
+    topic: Optional[str] = None
+    resource_id: Optional[str] = None   # pin to a specific uploaded document
 
 
-def _convo_out(c: TutorConversation) -> ConversationResponse:
-    return ConversationResponse(
-        id=c.id, title=c.title, subject=c.subject, topic=c.topic,
-        created_at=c.created_at, updated_at=c.updated_at,
-        message_count=len(c.messages),
+class FeedbackRequest(BaseModel):
+    was_helpful: bool
+    feedback_text: Optional[str] = None
+
+
+# ── Routes ───────────────────────────────────────────────────────────────────
+
+@router.post("/chat")
+def chat(
+    req: ChatRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not req.message.strip():
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+
+    user_name = current_user.full_name or current_user.email.split("@")[0]
+
+    result = tutor_service.chat(
+        db=db,
+        user_id=current_user.id,
+        user_name=user_name,
+        message=req.message.strip(),
+        conversation_id=req.conversation_id,
+        subject=req.subject,
+        topic=req.topic,
+        resource_id=req.resource_id,
     )
 
-
-def _msg_out(m: TutorMessage) -> MessageResponse:
-    return MessageResponse(
-        id=m.id, role=m.role, content=m.content,
-        created_at=m.created_at, was_helpful=m.was_helpful,
+    db.add(LearningEvent(
+        user_id=current_user.id,
+        event_type="question_asked",
+        subject=req.subject,
+        topic=req.topic,
+    ))
+    existing_topics = [
+        row.topic for row in db.query(MistakeRecord).filter(
+            MistakeRecord.user_id == current_user.id,
+            MistakeRecord.resolved == "False",
+        ).all() if row.topic
+    ]
+    detected_topics = detect_weak_topics(
+        [{"role": "user", "content": req.message.strip()}],
+        existing_topics,
     )
-
-
-def _weak_topics(db: Session, user_id) -> List[str]:
-    rows = (db.query(MistakeRecord)
-            .filter(MistakeRecord.user_id == user_id, MistakeRecord.resolved == "False")
-            .order_by(MistakeRecord.occurrence_count.desc()).limit(10).all())
-    return [r.topic for r in rows if r.topic]
-
-
-# ── Chat ──────────────────────────────────────────────────────────────────────
-
-@router.post("/chat", response_model=ChatResponse)
-async def chat(payload: ChatRequest,
-               current_user: User = Depends(get_current_user),
-               db: Session = Depends(get_db)):
-    prof = _profile(db, current_user.id)
-    style = prof.explanation_style if prof else "balanced"
-    name = (current_user.full_name or "Student").split()[0]
-
-    # Resolve or create conversation
-    if payload.conversation_id:
-        convo = db.query(TutorConversation).filter(
-            TutorConversation.id == payload.conversation_id,
-            TutorConversation.user_id == current_user.id).first()
-        if not convo:
-            raise HTTPException(404, "Conversation not found")
-    else:
-        auto_title = payload.message[:60] + ("…" if len(payload.message) > 60 else "")
-        convo = TutorConversation(user_id=current_user.id, title=auto_title,
-                                  subject=payload.subject, topic=payload.topic)
-        db.add(convo)
-        db.flush()
-
-    # Persist user message
-    user_msg = TutorMessage(conversation_id=convo.id, role="user", content=payload.message)
-    db.add(user_msg)
-    db.flush()
-
-    # Build history for the AI (sorted, excluding the message we just added)
-    history = [{"role": m.role, "content": m.content}
-               for m in sorted(convo.messages, key=lambda x: x.created_at)
-               if m.id != user_msg.id]
-    history.append({"role": "user", "content": payload.message})
-
-    weak = _weak_topics(db, current_user.id)
-    system = build_system_prompt(name, payload.subject or convo.subject,
-                                 payload.topic or convo.topic, style, weak)
-    ai_text = generate_response(history, system, style)
-
-    # Persist assistant message
-    asst_msg = TutorMessage(conversation_id=convo.id, role="assistant", content=ai_text)
-    db.add(asst_msg)
-
-    # Track learning event
-    db.add(LearningEvent(user_id=current_user.id, event_type="question_asked",
-                         subject=payload.subject or convo.subject,
-                         topic=payload.topic or convo.topic))
-
-    # Weak topic detection
-    all_msgs = [{"role": m.role, "content": m.content} for m in convo.messages]
-    all_msgs.append({"role": "user", "content": payload.message})
-    updated_weak = detect_weak_topics(all_msgs, weak)
-
-    for t in updated_weak:
-        if t not in weak:
-            existing = db.query(MistakeRecord).filter(
-                MistakeRecord.user_id == current_user.id,
-                MistakeRecord.topic == t).first()
-            if existing:
-                existing.occurrence_count += 1
-                existing.last_occurred = datetime.utcnow()
-            else:
-                db.add(MistakeRecord(user_id=current_user.id,
-                                     subject=payload.subject or convo.subject,
-                                     topic=t, mistake_type="uncertainty",
-                                     description=f"Expressed uncertainty about {t}"))
-
-    convo.updated_at = datetime.utcnow()
+    for topic in detected_topics:
+        if topic in existing_topics:
+            continue
+        record = db.query(MistakeRecord).filter(
+            MistakeRecord.user_id == current_user.id,
+            MistakeRecord.topic == topic,
+        ).first()
+        if record:
+            record.occurrence_count += 1
+            record.last_occurred = datetime.utcnow()
+            record.resolved = "False"
+        else:
+            db.add(MistakeRecord(
+                user_id=current_user.id,
+                subject=req.subject,
+                topic=topic,
+                mistake_type="uncertainty",
+                description=f"Expressed uncertainty about {topic}",
+            ))
     db.commit()
-    db.refresh(user_msg)
-    db.refresh(asst_msg)
-
-    return ChatResponse(conversation_id=convo.id,
-                        user_message=_msg_out(user_msg),
-                        assistant_message=_msg_out(asst_msg),
-                        weak_topics_updated=updated_weak)
-
-
-# ── Conversations ─────────────────────────────────────────────────────────────
-
-@router.get("/conversations", response_model=List[ConversationResponse])
-async def list_conversations(current_user: User = Depends(get_current_user),
-                             db: Session = Depends(get_db)):
-    rows = (db.query(TutorConversation)
-            .filter(TutorConversation.user_id == current_user.id)
-            .order_by(TutorConversation.updated_at.desc()).all())
-    return [_convo_out(c) for c in rows]
-
-
-@router.post("/conversations", response_model=ConversationResponse, status_code=201)
-async def create_conversation(payload: ConversationCreate,
-                              current_user: User = Depends(get_current_user),
-                              db: Session = Depends(get_db)):
-    c = TutorConversation(user_id=current_user.id,
-                          title=payload.title or "New Conversation",
-                          subject=payload.subject, topic=payload.topic)
-    db.add(c)
-    db.commit()
-    db.refresh(c)
-    return _convo_out(c)
+    messages = tutor_service.get_conversation_messages(
+        db, current_user.id, result["conversation_id"]
+    )
+    serialized_messages = [
+        {
+            "id": str(message.id),
+            "role": message.role,
+            "content": message.content,
+            "context_sources": message.context_sources or [],
+            "was_helpful": message.was_helpful,
+            "created_at": message.created_at.isoformat(),
+        }
+        for message in messages[-2:]
+    ]
+    result["user_message"] = serialized_messages[0] if len(serialized_messages) >= 2 else None
+    result["assistant_message"] = serialized_messages[-1] if serialized_messages else None
+    result["weak_topics_updated"] = detected_topics
+    return result
 
 
-@router.get("/conversations/{conversation_id}", response_model=ConversationDetail)
-async def get_conversation(conversation_id: uuid.UUID,
-                           current_user: User = Depends(get_current_user),
-                           db: Session = Depends(get_db)):
-    c = db.query(TutorConversation).filter(
+@router.get("/conversations")
+def list_conversations(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    convs = tutor_service.list_conversations(db, current_user.id)
+    return [
+        {
+            "id": str(c.id),
+            "title": c.title,
+            "subject": c.subject,
+            "topic": c.topic,
+            "message_count": len(c.messages),
+            "created_at": c.created_at.isoformat(),
+            "updated_at": c.updated_at.isoformat() if c.updated_at else c.created_at.isoformat(),
+        }
+        for c in convs
+    ]
+
+
+@router.get("/conversations/{conversation_id}")
+def get_conversation(
+    conversation_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    conversation = db.query(TutorConversation).filter(
         TutorConversation.id == conversation_id,
-        TutorConversation.user_id == current_user.id).first()
-    if not c:
-        raise HTTPException(404, "Conversation not found")
-    msgs = sorted(c.messages, key=lambda m: m.created_at)
-    return ConversationDetail(id=c.id, title=c.title, subject=c.subject, topic=c.topic,
-                              created_at=c.created_at, updated_at=c.updated_at,
-                              message_count=len(msgs),
-                              messages=[_msg_out(m) for m in msgs])
+        TutorConversation.user_id == current_user.id,
+    ).first()
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    messages = tutor_service.get_conversation_messages(db, current_user.id, conversation_id)
+    return {
+        "id": str(conversation.id),
+        "title": conversation.title,
+        "subject": conversation.subject,
+        "topic": conversation.topic,
+        "created_at": conversation.created_at.isoformat(),
+        "updated_at": conversation.updated_at.isoformat() if conversation.updated_at else None,
+        "message_count": len(messages),
+        "messages": [
+            {
+                "id": str(m.id),
+                "role": m.role,
+                "content": m.content,
+                "context_sources": m.context_sources or [],
+                "was_helpful": m.was_helpful,
+                "created_at": m.created_at.isoformat(),
+            }
+            for m in messages
+        ],
+    }
 
 
-@router.patch("/conversations/{conversation_id}", response_model=ConversationResponse)
-async def update_conversation(conversation_id: uuid.UUID, payload: ConversationUpdate,
-                              current_user: User = Depends(get_current_user),
-                              db: Session = Depends(get_db)):
-    c = db.query(TutorConversation).filter(
+@router.post("/conversations", status_code=201)
+def create_conversation(
+    payload: ConversationCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    conversation = tutor_service.get_or_create_conversation(
+        db,
+        current_user.id,
+        subject=payload.subject,
+        topic=payload.topic,
+        title=payload.title,
+    )
+    return {
+        "id": str(conversation.id),
+        "title": conversation.title,
+        "subject": conversation.subject,
+        "topic": conversation.topic,
+        "created_at": conversation.created_at.isoformat(),
+        "updated_at": conversation.updated_at.isoformat() if conversation.updated_at else None,
+        "message_count": 0,
+    }
+
+
+@router.patch("/conversations/{conversation_id}")
+def update_conversation(
+    conversation_id: str,
+    payload: ConversationUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    conversation = db.query(TutorConversation).filter(
         TutorConversation.id == conversation_id,
-        TutorConversation.user_id == current_user.id).first()
-    if not c:
-        raise HTTPException(404, "Conversation not found")
+        TutorConversation.user_id == current_user.id,
+    ).first()
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found")
     if payload.title is not None:
-        c.title = payload.title
+        conversation.title = payload.title
     if payload.subject is not None:
-        c.subject = payload.subject
+        conversation.subject = payload.subject
     if payload.topic is not None:
-        c.topic = payload.topic
+        conversation.topic = payload.topic
     db.commit()
-    db.refresh(c)
-    return _convo_out(c)
+    db.refresh(conversation)
+    return {
+        "id": str(conversation.id),
+        "title": conversation.title,
+        "subject": conversation.subject,
+        "topic": conversation.topic,
+        "created_at": conversation.created_at.isoformat(),
+        "updated_at": conversation.updated_at.isoformat() if conversation.updated_at else None,
+        "message_count": len(conversation.messages),
+    }
 
 
-@router.delete("/conversations/{conversation_id}", status_code=204)
-async def delete_conversation(conversation_id: uuid.UUID,
-                              current_user: User = Depends(get_current_user),
-                              db: Session = Depends(get_db)):
-    c = db.query(TutorConversation).filter(
-        TutorConversation.id == conversation_id,
-        TutorConversation.user_id == current_user.id).first()
-    if not c:
-        raise HTTPException(404, "Conversation not found")
-    db.delete(c)
-    db.commit()
+@router.delete("/conversations/{conversation_id}")
+def delete_conversation(
+    conversation_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ok = tutor_service.delete_conversation(db, current_user.id, conversation_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return {"message": "Conversation deleted"}
 
 
-# ── Message feedback ──────────────────────────────────────────────────────────
-
-@router.post("/messages/{message_id}/feedback", response_model=MessageResponse)
-async def message_feedback(message_id: uuid.UUID, payload: MessageFeedback,
-                           current_user: User = Depends(get_current_user),
-                           db: Session = Depends(get_db)):
-    msg = (db.query(TutorMessage).join(TutorConversation)
-           .filter(TutorMessage.id == message_id,
-                   TutorConversation.user_id == current_user.id).first())
-    if not msg:
-        raise HTTPException(404, "Message not found")
-    msg.was_helpful = payload.was_helpful
-    msg.feedback_text = payload.feedback_text
-    db.commit()
-    db.refresh(msg)
-    return _msg_out(msg)
+@router.post("/feedback/{message_id}")
+def submit_feedback(
+    message_id: str,
+    req: FeedbackRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ok = tutor_service.submit_feedback(
+        db, current_user.id, message_id, req.was_helpful, req.feedback_text
+    )
+    if not ok:
+        raise HTTPException(status_code=404, detail="Message not found")
+    return {"message": "Feedback recorded"}
 
 
-# ── Learning memory ───────────────────────────────────────────────────────────
+@router.post("/messages/{message_id}/feedback")
+def submit_legacy_feedback(
+    message_id: str,
+    req: MessageFeedback,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ok = tutor_service.submit_feedback(
+        db, current_user.id, message_id, req.was_helpful, req.feedback_text
+    )
+    if not ok:
+        raise HTTPException(status_code=404, detail="Message not found")
+    return {"message": "Feedback recorded"}
+
 
 @router.get("/memory", response_model=LearningMemoryResponse)
-async def get_memory(current_user: User = Depends(get_current_user),
-                     db: Session = Depends(get_db)):
-    weak_rows = (db.query(MistakeRecord)
-                 .filter(MistakeRecord.user_id == current_user.id,
-                         MistakeRecord.resolved == "False")
-                 .order_by(MistakeRecord.occurrence_count.desc()).limit(10).all())
-    total_q = (db.query(LearningEvent)
-               .filter(LearningEvent.user_id == current_user.id,
-                       LearningEvent.event_type == "question_asked").count())
-    weak_items = [WeakTopicItem(topic=r.topic, subject=r.subject,
-                                occurrence_count=r.occurrence_count,
-                                last_occurred=r.last_occurred or r.created_at)
-                  for r in weak_rows]
-    suggestions_raw = generate_revision_suggestions([w.topic for w in weak_items])
+def get_memory(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    weak_rows = (
+        db.query(MistakeRecord)
+        .filter(
+            MistakeRecord.user_id == current_user.id,
+            MistakeRecord.resolved == "False",
+        )
+        .order_by(MistakeRecord.occurrence_count.desc())
+        .limit(10)
+        .all()
+    )
+    total_questions = db.query(LearningEvent).filter(
+        LearningEvent.user_id == current_user.id,
+        LearningEvent.event_type == "question_asked",
+    ).count()
+    weak_topics = [
+        WeakTopicItem(
+            topic=row.topic,
+            subject=row.subject,
+            occurrence_count=row.occurrence_count,
+            last_occurred=row.last_occurred or row.created_at,
+        )
+        for row in weak_rows
+        if row.topic
+    ]
+    suggestions = generate_revision_suggestions([item.topic for item in weak_topics])
     return LearningMemoryResponse(
-        weak_topics=weak_items,
-        revision_suggestions=[RevisionSuggestion(**s) for s in suggestions_raw],
-        total_questions_asked=total_q,
-        topics_mastered=max(0, total_q // 10 - len(weak_rows)),
+        weak_topics=weak_topics,
+        revision_suggestions=[RevisionSuggestion(**item) for item in suggestions],
+        total_questions_asked=total_questions,
+        topics_mastered=max(0, total_questions // 10 - len(weak_rows)),
     )
 
 
 @router.delete("/memory/weak-topics/{topic}", status_code=204)
-async def dismiss_weak_topic(topic: str,
-                             current_user: User = Depends(get_current_user),
-                             db: Session = Depends(get_db)):
-    r = db.query(MistakeRecord).filter(
+def dismiss_weak_topic(
+    topic: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    record = db.query(MistakeRecord).filter(
         MistakeRecord.user_id == current_user.id,
-        MistakeRecord.topic == topic).first()
-    if r:
-        r.resolved = "True"
+        MistakeRecord.topic == topic,
+    ).first()
+    if record:
+        record.resolved = "True"
         db.commit()

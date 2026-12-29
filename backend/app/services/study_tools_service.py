@@ -54,6 +54,7 @@ def generate_flashcards(
     user_id,          # UUID object from current_user.id
     count: int = 10,
 ) -> List[Flashcard]:
+    count = max(1, min(count, 50))
     text = _get_resource_text(resource)
     if not text.strip():
         return []
@@ -108,6 +109,9 @@ def generate_quiz(
     question_count: int = 5,
     difficulty: str = "medium",
 ) -> Optional[Quiz]:
+    question_count = max(1, min(question_count, 20))
+    if difficulty not in {"easy", "medium", "hard"}:
+        difficulty = "medium"
     text = _get_resource_text(resource)
     if not text.strip():
         return None

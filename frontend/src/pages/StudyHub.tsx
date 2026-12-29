@@ -3,6 +3,7 @@ import {
   GraduationCap, Upload, Search, BookOpen, Zap, HelpCircle,
   Trash2, RefreshCw, FileText, Youtube, ExternalLink, Loader2,
   CheckCircle, XCircle, Clock, Plus, ArrowLeft, Star, AlertCircle,
+  Image as ImageIcon,
 } from 'lucide-react'
 import api from '@/services/api'
 
@@ -16,6 +17,7 @@ interface Resource {
   topic?: string
   file_size?: number
   processing_status: 'pending' | 'processing' | 'completed' | 'failed'
+  error_message?: string
   summary?: string
   created_at: string
   chunk_count: number
@@ -58,6 +60,9 @@ interface Recommendation {
 type Tab = 'resources' | 'search' | 'recommendations'
 type StudyTool = 'summary' | 'flashcards' | 'quiz' | null
 
+const ACCEPTED = '.pdf,.docx,.pptx,.png,.jpg,.jpeg,.bmp,.tiff,.tif,.webp,.gif'
+const IMAGE_TYPES = new Set(['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'tif', 'webp', 'gif'])
+
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function formatBytes(bytes?: number) {
@@ -84,24 +89,44 @@ function StatusBadge({ status }: { status: Resource['processing_status'] }) {
 
 // ─── Upload Panel ─────────────────────────────────────────────────────────────
 
+function FileIcon({ type }: { type: string }) {
+  if (IMAGE_TYPES.has(type)) return <ImageIcon size={36} className="mx-auto text-purple-500" />
+  if (type === 'pdf') return <FileText size={36} className="mx-auto text-red-500" />
+  if (type === 'pptx') return <FileText size={36} className="mx-auto text-orange-500" />
+  return <FileText size={36} className="mx-auto text-cobalt" />
+}
+
 function UploadPanel({ onUploaded }: { onUploaded: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [subject, setSubject] = useState('')
   const [topic, setTopic] = useState('')
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
 
+  const pickFile = (f: File) => {
+    setFile(f)
+    setTitle(f.name.replace(/\.[^.]+$/, ''))
+    const ext = f.name.split('.').pop()?.toLowerCase() ?? ''
+    if (IMAGE_TYPES.has(ext)) {
+      const url = URL.createObjectURL(f)
+      setPreview(url)
+    } else {
+      setPreview(null)
+    }
+  }
+
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault()
     const f = e.dataTransfer.files[0]
-    if (f) { setFile(f); setTitle(f.name.replace(/\.[^.]+$/, '')) }
+    if (f) pickFile(f)
   }
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]
-    if (f) { setFile(f); setTitle(f.name.replace(/\.[^.]+$/, '')) }
+    if (f) pickFile(f)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -115,32 +140,37 @@ function UploadPanel({ onUploaded }: { onUploaded: () => void }) {
       fd.append('subject', subject.trim())
       fd.append('topic', topic.trim())
       await api.uploadResource(fd)
-      setFile(null); setTitle(''); setSubject(''); setTopic('')
+      setFile(null); setPreview(null); setTitle(''); setSubject(''); setTopic('')
       onUploaded()
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Upload failed. Try again.')
     } finally { setUploading(false) }
   }
 
+  const ext = file?.name.split('.').pop()?.toLowerCase() ?? ''
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div
         onDrop={handleDrop} onDragOver={(e) => e.preventDefault()}
         onClick={() => fileRef.current?.click()}
-        className="border-3 border-dashed border-ink rounded-xl p-8 text-center cursor-pointer hover:bg-paper-dark transition-colors"
+        className="border-3 border-dashed border-ink rounded-xl p-6 text-center cursor-pointer hover:bg-paper-dark transition-colors"
       >
-        <input ref={fileRef} type="file" accept=".pdf,.docx,.pptx" className="hidden" onChange={handleFile} />
+        <input ref={fileRef} type="file" accept={ACCEPTED} className="hidden" onChange={handleFile} />
         {file ? (
-          <div className="space-y-1">
-            <FileText size={36} className="mx-auto text-cobalt" />
-            <p className="font-semibold">{file.name}</p>
-            <p className="text-sm text-ink-light">{formatBytes(file.size)}</p>
+          <div className="space-y-2">
+            {preview
+              ? <img src={preview} alt="preview" className="max-h-32 mx-auto rounded-lg border border-ink object-contain" />
+              : <FileIcon type={ext} />
+            }
+            <p className="font-semibold text-sm">{file.name}</p>
+            <p className="text-xs text-ink-light">{formatBytes(file.size)}</p>
           </div>
         ) : (
           <div className="space-y-2">
             <Upload size={36} className="mx-auto text-ink-light" />
             <p className="font-semibold">Drop your file here or click to browse</p>
-            <p className="text-sm text-ink-light">PDF, DOCX, PPTX — max 50 MB</p>
+            <p className="text-sm text-ink-light">PDF · DOCX · PPTX · PNG · JPG · BMP · TIFF · WEBP · GIF — max 50 MB</p>
           </div>
         )}
       </div>
@@ -155,7 +185,7 @@ function UploadPanel({ onUploaded }: { onUploaded: () => void }) {
       {error && <p className="text-red-600 text-sm flex items-center gap-1"><AlertCircle size={14} /> {error}</p>}
       <button type="submit" disabled={!file || !title.trim() || uploading}
         className="w-full py-3 bg-cobalt text-white font-bold rounded-lg border-2 border-ink shadow-[4px_4px_0px_#1a1a2e] hover:-translate-y-0.5 transition-transform disabled:opacity-50 flex items-center justify-center gap-2">
-        {uploading ? <><Loader2 size={18} className="animate-spin" /> Uploading…</> : <><Upload size={18} /> Upload & Process</>}
+        {uploading ? <><Loader2 size={18} className="animate-spin" /> Uploading &amp; Processing…</> : <><Upload size={18} /> Upload &amp; Process</>}
       </button>
     </form>
   )
@@ -170,9 +200,17 @@ function ResourceCard({ resource, onDelete, onReprocess, onSelect }: {
   onSelect: (r: Resource) => void
 }) {
   const typeColors: Record<string, string> = {
-    pdf: 'bg-red-100 text-red-700 border-red-200',
+    pdf:  'bg-red-100 text-red-700 border-red-200',
     docx: 'bg-blue-100 text-blue-700 border-blue-200',
     pptx: 'bg-orange-100 text-orange-700 border-orange-200',
+    png:  'bg-purple-100 text-purple-700 border-purple-200',
+    jpg:  'bg-purple-100 text-purple-700 border-purple-200',
+    jpeg: 'bg-purple-100 text-purple-700 border-purple-200',
+    bmp:  'bg-purple-100 text-purple-700 border-purple-200',
+    tiff: 'bg-purple-100 text-purple-700 border-purple-200',
+    tif:  'bg-purple-100 text-purple-700 border-purple-200',
+    webp: 'bg-purple-100 text-purple-700 border-purple-200',
+    gif:  'bg-purple-100 text-purple-700 border-purple-200',
   }
   return (
     <div className="bg-white border-2 border-ink rounded-xl p-4 shadow-[3px_3px_0px_#1a1a2e] hover:shadow-[5px_5px_0px_#1a1a2e] transition-shadow">
@@ -180,7 +218,7 @@ function ResourceCard({ resource, onDelete, onReprocess, onSelect }: {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
             <span className={`text-xs font-bold px-2 py-0.5 rounded border uppercase ${typeColors[resource.resource_type] ?? 'bg-gray-100 text-gray-700 border-gray-200'}`}>
-              {resource.resource_type}
+              {IMAGE_TYPES.has(resource.resource_type) ? '🖼 ' : ''}{resource.resource_type}
             </span>
             <StatusBadge status={resource.processing_status} />
           </div>
@@ -190,6 +228,11 @@ function ResourceCard({ resource, onDelete, onReprocess, onSelect }: {
             {resource.chunk_count > 0 && ` · ${resource.chunk_count} chunks`}
             {resource.file_size ? ` · ${formatBytes(resource.file_size)}` : ''}
           </p>
+          {resource.processing_status === 'failed' && resource.error_message && (
+            <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <AlertCircle size={10} /> {resource.error_message.slice(0, 80)}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-1 shrink-0">
           {resource.processing_status === 'failed' && (
@@ -223,6 +266,7 @@ function ResourceDetail({ resource, onBack }: { resource: Resource; onBack: () =
   const [loadingQuiz, setLoadingQuiz] = useState(false)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [submitted, setSubmitted] = useState(false)
+  const [loadingSubmit, setLoadingSubmit] = useState(false)
   const [fcCount, setFcCount] = useState(10)
   const [qCount, setQCount] = useState(5)
   const [qDiff, setQDiff] = useState('medium')
@@ -259,6 +303,30 @@ function ResourceDetail({ resource, onBack }: { resource: Resource; onBack: () =
     setActiveTool(activeTool === t ? null : t)
     setError('')
     if (t === 'flashcards') loadExisting()
+  }
+
+  const handleFlashcardFlip = (fc: Flashcard) => {
+    setFlipped(p => {
+      const isNowFlipped = !p[fc.id]
+      if (isNowFlipped) {
+        api.reviewFlashcard(fc.id, true).catch(() => {})
+      }
+      return { ...p, [fc.id]: isNowFlipped }
+    })
+  }
+
+  const handleQuizSubmit = async () => {
+    if (!quiz) return
+    setLoadingSubmit(true)
+    setError('')
+    try {
+      await api.submitQuizAttempt(quiz.id, answers)
+      setSubmitted(true)
+    } catch (e: any) {
+      setError(e?.response?.data?.detail || 'Failed to save quiz attempt')
+    } finally {
+      setLoadingSubmit(false)
+    }
   }
 
   const score = quiz ? quiz.questions.filter(q => answers[q.id] === q.correct_answer).length : 0
@@ -343,7 +411,7 @@ function ResourceDetail({ resource, onBack }: { resource: Resource; onBack: () =
           {flashcards.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {flashcards.map((fc) => (
-                <div key={fc.id} onClick={() => setFlipped(p => ({ ...p, [fc.id]: !p[fc.id] }))}
+                <div key={fc.id} onClick={() => handleFlashcardFlip(fc)}
                   className="cursor-pointer border-2 border-ink rounded-xl p-4 min-h-[100px] flex flex-col justify-between hover:shadow-[4px_4px_0px_#1a1a2e] transition-shadow"
                   style={{ background: flipped[fc.id] ? '#dbeafe' : '#fff' }}>
                   <p className="text-sm font-medium leading-relaxed">{flipped[fc.id] ? fc.back : fc.front}</p>
@@ -414,9 +482,9 @@ function ResourceDetail({ resource, onBack }: { resource: Resource; onBack: () =
                 </div>
               ))}
               {!submitted ? (
-                <button onClick={() => setSubmitted(true)} disabled={Object.keys(answers).length < quiz.questions.length}
+                <button onClick={handleQuizSubmit} disabled={loadingSubmit || Object.keys(answers).length < quiz.questions.length}
                   className="w-full py-3 bg-cobalt text-white font-bold rounded-xl border-2 border-ink shadow-[4px_4px_0px_#1a1a2e] hover:-translate-y-0.5 transition-transform disabled:opacity-50">
-                  Submit Quiz
+                  {loadingSubmit ? <span className="flex items-center justify-center gap-2"><Loader2 size={16} className="animate-spin" /> Saving...</span> : 'Submit Quiz'}
                 </button>
               ) : (
                 <button onClick={loadQuiz}
@@ -459,7 +527,8 @@ function RAGSearchPanel({ resources }: { resources: Resource[] }) {
   return (
     <div className="space-y-4">
       <div className="bg-white border-2 border-ink rounded-xl p-5 shadow-[3px_3px_0px_#1a1a2e]">
-        <h2 className="font-bold text-lg mb-4 flex items-center gap-2"><Search size={20} /> Ask Your Materials</h2>
+        <h2 className="font-bold text-lg mb-1 flex items-center gap-2"><Search size={20} /> Search</h2>
+        <p className="text-sm text-gray-500 mb-4">Search all your uploaded materials and the internet, or choose one document.</p>
         <form onSubmit={handleSearch} className="space-y-3">
           <textarea value={question} onChange={(e) => setQuestion(e.target.value)} rows={3}
             placeholder="Ask anything — searches your documents + the web…"
@@ -497,7 +566,7 @@ function RAGSearchPanel({ resources }: { resources: Resource[] }) {
           {/* AI Answer */}
           <div className="bg-white border-2 border-ink rounded-xl p-5 shadow-[3px_3px_0px_#1a1a2e]">
             <h3 className="font-bold mb-3 flex items-center gap-2">
-              <BookOpen size={16} className="text-cobalt" /> AI Answer
+              <BookOpen size={16} className="text-cobalt" /> Search overview
             </h3>
             <div className="text-sm leading-relaxed whitespace-pre-wrap">{result.answer}</div>
           </div>
@@ -527,7 +596,7 @@ function RAGSearchPanel({ resources }: { resources: Resource[] }) {
             {result.web_results && result.web_results.length > 0 && (
               <div className="bg-white border-2 border-ink rounded-xl p-4 shadow-[3px_3px_0px_#1a1a2e]">
                 <h3 className="font-bold mb-3 text-sm flex items-center gap-2">
-                  <ExternalLink size={14} className="text-green-500" /> Web Suggestions
+                  <ExternalLink size={14} className="text-green-500" /> From the Internet
                 </h3>
                 <div className="space-y-2">
                   {result.web_results.map((r: any, i: number) => (
@@ -546,7 +615,13 @@ function RAGSearchPanel({ resources }: { resources: Resource[] }) {
             )}
           </div>
 
-          {result.sources.length === 0 && (!result.web_results || result.web_results.length === 0) && (
+          {includeWeb && (!result.web_results || result.web_results.length === 0) && (
+            <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-3 text-blue-700 text-sm">
+              No internet results were returned. Internet search may be unavailable; your uploaded-material results are shown separately.
+            </div>
+          )}
+
+          {!includeWeb && result.sources.length === 0 && (!result.web_results || result.web_results.length === 0) && (
             <div className="bg-yellow-50 border-2 border-yellow-200 rounded-lg p-3 text-yellow-700 text-sm">
               No results found. Try uploading documents or rephrasing your question.
             </div>
@@ -691,7 +766,7 @@ export default function StudyHub() {
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'resources',       label: 'My Materials', icon: <FileText size={16} /> },
-    { id: 'search',          label: 'RAG Search',   icon: <Search size={16} />   },
+    { id: 'search',          label: 'Search',       icon: <Search size={16} />   },
     { id: 'recommendations', label: 'Discover',     icon: <Star size={16} />     },
   ]
 

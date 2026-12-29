@@ -75,7 +75,7 @@ GET /api/v1/leetcode/strengths-weaknesses
 ✅ **Already configured:** `backend/.env`
 
 ```
-GROQ_API_KEY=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
+GROQ_API_KEY=your_groq_api_key_here
 ```
 
 ### Services Running

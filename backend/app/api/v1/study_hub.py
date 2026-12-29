@@ -8,20 +8,24 @@ Study Hub API — matches the patterns of coding.py / career.py:
 
 import os
 import logging
+from pathlib import PureWindowsPath
+from pathlib import PurePosixPath
+import uuid
 from typing import Optional, List
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, BackgroundTasks, Query, status
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from typing import Literal
 
 from app.core.config import settings
 from app.core.security import get_current_user
 from app.db.session import get_db
 from app.models.user import User
 from app.models.learning_resource import LearningResource, DocumentChunk
-from app.models.flashcard import Flashcard
-from app.models.quiz import Quiz
+from app.models.flashcard import Flashcard, FlashcardProgress
+from app.models.quiz import Quiz, QuizAttempt
 
 from app.services.document_processor import extract_text, split_into_chunks, parse_page_number
 from app.services.rag_service import embed_chunks, generate_rag_answer
@@ -31,7 +35,7 @@ from app.services.recommendation_service import get_recommendations
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-ALLOWED_TYPES = {"pdf", "docx", "pptx"}
+ALLOWED_TYPES = {"pdf", "docx", "pptx", "png", "jpg", "jpeg", "bmp", "tiff", "tif", "webp", "gif"}
 
 
 # ---------------------------------------------------------------------------
@@ -45,12 +49,21 @@ class RAGSearchRequest(BaseModel):
 
 
 class FlashcardGenerateRequest(BaseModel):
-    count: int = 10
+    count: int = Field(default=10, ge=1, le=50)
 
 
 class QuizGenerateRequest(BaseModel):
-    question_count: int = 5
-    difficulty: str = "medium"
+    question_count: int = Field(default=5, ge=1, le=20)
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
+
+
+class QuizSubmitRequest(BaseModel):
+    answers: dict          # {question_id: selected_answer}
+    time_taken_seconds: Optional[int] = None
+
+
+class FlashcardReviewRequest(BaseModel):
+    was_correct: bool
 
 
 # ---------------------------------------------------------------------------
@@ -165,7 +178,11 @@ async def upload_resource(
 
     upload_dir = os.path.join(settings.UPLOAD_DIR, str(current_user.id))
     os.makedirs(upload_dir, exist_ok=True)
-    file_path = os.path.join(upload_dir, file.filename)
+    raw_filename = file.filename or "uploaded-file"
+    safe_filename = PureWindowsPath(PurePosixPath(raw_filename).name).name
+    safe_filename = safe_filename.replace("\x00", "").strip() or "uploaded-file"
+    stored_filename = f"{uuid.uuid4()}-{safe_filename}"
+    file_path = os.path.join(upload_dir, stored_filename)
     with open(file_path, "wb") as f:
         f.write(content)
 
@@ -373,7 +390,15 @@ def get_summary(
     if not resource:
         raise HTTPException(status_code=404, detail="Resource not found")
 
-    if resource.summary and not regenerate:
+    summary_fallback_markers = (
+        "AI answer generation is unavailable",
+        "AI summarization needs",
+    )
+    if (
+        resource.summary
+        and not regenerate
+        and not any(marker in resource.summary for marker in summary_fallback_markers)
+    ):
         return {"summary": resource.summary, "cached": True}
 
     if resource.processing_status != "completed":
@@ -555,3 +580,165 @@ def resource_recommendations(
     type_list = [t.strip() for t in types.split(",") if t.strip()]
     recommendations = get_recommendations(topic, subject, type_list, count)
     return {"topic": topic, "recommendations": recommendations}
+
+
+# ---------------------------------------------------------------------------
+# Quiz Attempt — submit answers & persist score
+# ---------------------------------------------------------------------------
+
+@router.post("/quizzes/{quiz_id}/submit")
+def submit_quiz_attempt(
+    quiz_id: str,
+    request: QuizSubmitRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from datetime import datetime
+
+    quiz = db.query(Quiz).filter(
+        Quiz.id == quiz_id,
+        Quiz.user_id == current_user.id,
+    ).first()
+    if not quiz:
+        raise HTTPException(status_code=404, detail="Quiz not found")
+
+    correct = 0
+    total = len(quiz.questions)
+    question_results = []
+
+    for q in quiz.questions:
+        qid = str(q.id)
+        selected = request.answers.get(qid, "")
+        is_correct = selected == q.correct_answer
+        if is_correct:
+            correct += 1
+        question_results.append({
+            "question_id": qid,
+            "selected": selected,
+            "correct_answer": q.correct_answer,
+            "is_correct": is_correct,
+            "explanation": q.explanation,
+        })
+
+    percentage = round((correct / total) * 100, 1) if total > 0 else 0.0
+
+    attempt = QuizAttempt(
+        quiz_id=quiz.id,
+        user_id=current_user.id,
+        score=float(correct),
+        max_score=float(total),
+        percentage=percentage,
+        answers=request.answers,
+        time_taken_seconds=request.time_taken_seconds,
+        started_at=datetime.utcnow(),
+        completed_at=datetime.utcnow(),
+    )
+    db.add(attempt)
+    db.commit()
+    db.refresh(attempt)
+
+    return {
+        "attempt_id": str(attempt.id),
+        "score": correct,
+        "max_score": total,
+        "percentage": percentage,
+        "question_results": question_results,
+        "passed": percentage >= 60,
+    }
+
+
+@router.get("/quizzes/{quiz_id}/attempts")
+def get_quiz_attempts(
+    quiz_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    quiz = db.query(Quiz).filter(
+        Quiz.id == quiz_id,
+        Quiz.user_id == current_user.id,
+    ).first()
+    if not quiz:
+        raise HTTPException(status_code=404, detail="Quiz not found")
+
+    attempts = db.query(QuizAttempt).filter(
+        QuizAttempt.quiz_id == quiz_id,
+        QuizAttempt.user_id == current_user.id,
+    ).order_by(QuizAttempt.completed_at.desc()).all()
+
+    return [
+        {
+            "id": str(a.id),
+            "score": a.score,
+            "max_score": a.max_score,
+            "percentage": a.percentage,
+            "time_taken_seconds": a.time_taken_seconds,
+            "completed_at": a.completed_at.isoformat() if a.completed_at else None,
+        }
+        for a in attempts
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Flashcard Review — spaced repetition update
+# ---------------------------------------------------------------------------
+
+@router.post("/flashcards/{flashcard_id}/review")
+def review_flashcard(
+    flashcard_id: str,
+    request: FlashcardReviewRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from datetime import datetime, timedelta
+
+    fc = db.query(Flashcard).filter(
+        Flashcard.id == flashcard_id,
+        Flashcard.user_id == current_user.id,
+    ).first()
+    if not fc:
+        raise HTTPException(status_code=404, detail="Flashcard not found")
+
+    progress = fc.progress
+    if not progress:
+        progress = FlashcardProgress(
+            flashcard_id=fc.id,
+            user_id=current_user.id,
+            times_reviewed=0,
+            times_correct=0,
+            ease_factor=2,
+            interval_days=1,
+        )
+        db.add(progress)
+
+    progress.times_reviewed += 1
+    if request.was_correct:
+        progress.times_correct += 1
+
+    # Simple SM-2-inspired interval update
+    if request.was_correct:
+        if progress.times_reviewed == 1:
+            progress.interval_days = 1
+        elif progress.times_reviewed == 2:
+            progress.interval_days = 3
+        else:
+            progress.interval_days = round(progress.interval_days * max(1.3, progress.ease_factor))
+        progress.ease_factor = min(progress.ease_factor + 1, 5)
+    else:
+        progress.interval_days = 1
+        progress.ease_factor = max(progress.ease_factor - 1, 1)
+
+    now = datetime.utcnow()
+    progress.last_reviewed = now
+    progress.next_review = now + timedelta(days=progress.interval_days)
+    progress.updated_at = now
+
+    db.commit()
+
+    return {
+        "flashcard_id": flashcard_id,
+        "was_correct": request.was_correct,
+        "next_review": progress.next_review.isoformat(),
+        "interval_days": progress.interval_days,
+        "times_reviewed": progress.times_reviewed,
+        "accuracy": round(progress.times_correct / progress.times_reviewed * 100, 1),
+    }
