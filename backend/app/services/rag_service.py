@@ -11,7 +11,7 @@ import urllib.parse
 import collections
 import html
 from html.parser import HTMLParser
-from typing import List, Tuple, Optional
+from typing import Iterable, List, Optional, Set, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -159,10 +159,11 @@ def get_embedding(text: str) -> Optional[List[float]]:
     return None
 
 
-def embed_chunks(chunks: List[DocumentChunk]) -> None:
+def embed_chunks(chunks: List[DocumentChunk], context: Optional[str] = None) -> None:
     """Embed chunks. If no embedder available, store a marker so keyword search still works."""
     for chunk in chunks:
-        vec = get_embedding(chunk.content)
+        embedding_text = f"{context}\n\n{chunk.content}" if context else chunk.content
+        vec = get_embedding(embedding_text)
         if vec:
             chunk.embedding_json = json.dumps(vec)
         else:
@@ -172,8 +173,192 @@ def embed_chunks(chunks: List[DocumentChunk]) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Document retrieval — vector search with keyword fallback
+# Study Hub retrieval — user-scoped in-memory weighted file index
 # ---------------------------------------------------------------------------
+
+def _score_file_record(query_terms: List[str], record: dict) -> int:
+    """Score one indexed file, requiring every query term to match."""
+    score = 0
+    for term in query_terms:
+        name_match = bool(_matching_tokens(term, record["name"]))
+        tag_match = bool(_matching_tokens(term, record["tags"]))
+        path_match = bool(_matching_tokens(term, record["path"]))
+        content_terms = _matching_tokens(term, record["content"])
+        content_count = sum(record["content"][content_term] for content_term in content_terms)
+        if not (name_match or tag_match or path_match or content_count):
+            return 0
+
+        score += 10 if name_match else 0
+        score += 8 if tag_match else 0
+        score += 5 if path_match else 0
+        if content_count:
+            score += 2 + max(0, content_count - 1)
+    return score
+
+
+def _matching_tokens(term: str, indexed_terms: Iterable[str]) -> Set[str]:
+    return {
+        indexed_term
+        for indexed_term in indexed_terms
+        if indexed_term == term
+        or (
+            len(term) >= 4
+            and indexed_term.startswith(term)
+            and len(indexed_term) - len(term) <= 3
+        )
+    }
+
+
+def _file_search_tokens(text: str) -> List[str]:
+    tokens = []
+    for token in _tokenize(text):
+        match = re.fullmatch(r"([a-z]+)(\d+)|(\d+)([a-z]+)", token)
+        if not match:
+            tokens.append(token)
+            continue
+
+        alpha_part = match.group(1) or match.group(4)
+        number_part = match.group(2) or match.group(3)
+        if len(alpha_part) > 1 and len(number_part) > 1:
+            tokens.extend((alpha_part, number_part))
+        else:
+            tokens.append(token)
+    return tokens
+
+
+def _build_user_file_index(
+    db: Session,
+    user_id: str,
+    resource_id: Optional[str] = None,
+) -> dict:
+    import uuid as _uuid
+
+    try:
+        uid = _uuid.UUID(str(user_id))
+    except Exception:
+        uid = user_id
+
+    resource_query = db.query(LearningResource).filter(
+        LearningResource.user_id == uid,
+        LearningResource.processing_status == "completed",
+    )
+
+    if resource_id:
+        try:
+            rid = _uuid.UUID(str(resource_id))
+        except Exception:
+            rid = resource_id
+        resource_query = resource_query.filter(LearningResource.id == rid)
+
+    resources = resource_query.all()
+    if not resources:
+        return {}
+
+    resource_ids = [resource.id for resource in resources]
+    chunks = db.query(DocumentChunk).filter(
+        DocumentChunk.resource_id.in_(resource_ids)
+    ).order_by(DocumentChunk.chunk_index).all()
+    chunks_by_resource: dict = collections.defaultdict(list)
+    for chunk in chunks:
+        chunks_by_resource[chunk.resource_id].append(chunk)
+
+    file_index = {}
+    for resource in resources:
+        resource_chunks = chunks_by_resource[resource.id]
+        tags = " ".join(
+            value for value in (
+                resource.subject,
+                resource.topic,
+                *(chunk.section for chunk in resource_chunks),
+            )
+            if value
+        )
+        content = resource.content or "\n".join(
+            chunk.content for chunk in resource_chunks if chunk.content
+        )
+        file_index[str(resource.id)] = {
+            "resource": resource,
+            "chunks": resource_chunks,
+            "title_text": resource.title or "",
+            "path_text": resource.file_path or "",
+            "tags_text": tags,
+            "raw_content": content,
+            "name": set(_file_search_tokens(resource.title or "")),
+            "path": set(_file_search_tokens(resource.file_path or "")),
+            "tags": set(_file_search_tokens(tags)),
+            "content": collections.Counter(_file_search_tokens(content)),
+        }
+    return file_index
+
+
+def search_user_files(
+    query: str,
+    db: Session,
+    user_id: str,
+    resource_id: Optional[str] = None,
+) -> List[Tuple[LearningResource, float]]:
+    query_terms = list(dict.fromkeys(_file_search_tokens(query)))
+    if not query_terms:
+        return []
+
+    file_index = _build_user_file_index(db, user_id, resource_id)
+    scored = []
+    for record in file_index.values():
+        file_score = _score_file_record(query_terms, record)
+        if file_score:
+            scored.append((record["resource"], file_score))
+
+    if not scored:
+        return []
+
+    max_score = max(file_score for _, file_score in scored)
+    scored.sort(key=lambda item: item[1], reverse=True)
+    return [
+        (resource, round(file_score / max_score, 4))
+        for resource, file_score in scored
+    ]
+
+
+def retrieve_relevant_file_chunks(
+    query: str,
+    db: Session,
+    user_id: str,
+    resource_id: Optional[str] = None,
+    top_k: int = 5,
+) -> List[Tuple[DocumentChunk, float]]:
+    query_terms = list(dict.fromkeys(_file_search_tokens(query)))
+    if not query_terms:
+        return []
+
+    file_index = _build_user_file_index(db, user_id, resource_id)
+    scored = []
+    for record in file_index.values():
+        file_score = _score_file_record(query_terms, record)
+        if file_score == 0:
+            continue
+
+        for chunk in record["chunks"]:
+            chunk_terms = collections.Counter(_file_search_tokens(chunk.content))
+            chunk_score = sum(
+                chunk_terms[matching_term]
+                for term in query_terms
+                for matching_term in _matching_tokens(term, chunk_terms)
+            )
+            scored.append((chunk, file_score, chunk_score))
+
+    if not scored:
+        return []
+
+    max_score = max(file_score for _, file_score, _ in scored)
+    scored.sort(
+        key=lambda item: (item[1], item[2], -item[0].chunk_index),
+        reverse=True,
+    )
+    return [
+        (chunk, round(file_score / max_score, 4))
+        for chunk, file_score, _ in scored[:top_k]
+    ]
+
 
 def retrieve_relevant_chunks(
     query: str,
@@ -184,17 +369,15 @@ def retrieve_relevant_chunks(
 ) -> List[Tuple[DocumentChunk, float]]:
     import uuid as _uuid
 
-    # Normalise user_id — SQLAlchemy UUID columns on SQLite need a UUID object
     try:
         uid = _uuid.UUID(str(user_id))
     except Exception:
-        uid = user_id  # fallback — let SQLAlchemy handle it
+        uid = user_id
 
     q = db.query(DocumentChunk).join(LearningResource).filter(
         LearningResource.user_id == uid,
         LearningResource.processing_status == "completed",
     )
-
     if resource_id:
         try:
             rid = _uuid.UUID(str(resource_id))
@@ -207,41 +390,31 @@ def retrieve_relevant_chunks(
         return []
 
     query_vec = get_embedding(query)
-
-    # Separate chunks that have embeddings from those that don't
-    embed_chunks_list = []
-    no_embed_chunks = []
+    embedded_chunks = []
+    keyword_chunks = []
     for chunk in all_chunks:
         if query_vec is not None and chunk.embedding_json:
-            embed_chunks_list.append(chunk)
+            embedded_chunks.append(chunk)
         else:
-            no_embed_chunks.append(chunk)
+            keyword_chunks.append(chunk)
 
     scored = []
-
-    # Vector similarity for chunks that have embeddings
-    for chunk in embed_chunks_list:
+    for chunk in embedded_chunks:
         try:
             chunk_vec = json.loads(chunk.embedding_json)
-            score = _cosine_similarity(query_vec, chunk_vec)
-            scored.append((chunk, score))
+            scored.append((chunk, _cosine_similarity(query_vec, chunk_vec)))
         except Exception:
-            no_embed_chunks.append(chunk)
+            keyword_chunks.append(chunk)
 
-    # BM25 for chunks without embeddings (better than plain F1)
-    if no_embed_chunks:
-        corpus = [c.content for c in no_embed_chunks]
-        bm25 = _BM25(corpus)
-        raw_scores = [bm25.score(query, i) for i in range(len(no_embed_chunks))]
+    if keyword_chunks:
+        bm25 = _BM25([chunk.content for chunk in keyword_chunks])
+        raw_scores = [bm25.score(query, i) for i in range(len(keyword_chunks))]
         max_score = max(raw_scores) if raw_scores else 1.0
-        for chunk, raw in zip(no_embed_chunks, raw_scores):
-            # Normalise to [0, 1] range so it's comparable to cosine scores
-            norm_score = round(raw / max(max_score, 1e-9), 4)
-            scored.append((chunk, norm_score))
+        for chunk, raw_score in zip(keyword_chunks, raw_scores):
+            scored.append((chunk, round(raw_score / max(max_score, 1e-9), 4)))
 
-    scored.sort(key=lambda x: x[1], reverse=True)
-    scored = [(c, s) for c, s in scored if s > 0]
-    return scored[:top_k]
+    scored.sort(key=lambda item: item[1], reverse=True)
+    return [(chunk, score) for chunk, score in scored if score > 0][:top_k]
 
 
 # ---------------------------------------------------------------------------
@@ -398,7 +571,7 @@ def generate_rag_answer(
     include_web: bool = True,
 ) -> dict:
     # 1. Retrieve from documents
-    chunks = retrieve_relevant_chunks(question, db, user_id, resource_id)
+    chunks = retrieve_relevant_file_chunks(question, db, user_id, resource_id)
 
     # 2. Web search (run in parallel context)
     web_results = []
@@ -437,14 +610,23 @@ def generate_rag_answer(
         system = (
             "You are Mentora AI's Study Assistant. Answer the student's question using "
             "the provided study material passages as the primary source. "
-            "You may also reference the web snippets to supplement. "
-            "Be clear, accurate, and educational. Structure your answer well."
+            + (
+                "You may also reference the web snippets to supplement. "
+                if web_results
+                else "Do not use outside sources. "
+            )
+            + "Be clear, accurate, and educational. Structure your answer well."
         )
+        answer_instructions = "Provide a thorough answer."
+        if web_results:
+            answer_instructions += " Cite document passages and web sources where relevant."
+        else:
+            answer_instructions += " Ground your answer only in the passages and cite document sources where relevant."
         user_prompt = (
             f"Study material passages:\n{doc_context}"
             f"{web_context}\n\n"
             f"Student's question: {question}\n\n"
-            "Provide a thorough answer. Cite document passages and web sources where relevant."
+            f"{answer_instructions}"
         )
         answer = _call_llm(system, user_prompt)
 
@@ -473,7 +655,7 @@ def generate_rag_answer(
 
     else:
         answer = (
-            "I couldn't find relevant content in your uploaded materials or the web. "
+            "I couldn't find relevant content in your uploaded materials. "
             "Try uploading study materials or rephrasing your question."
         )
         context_used = False

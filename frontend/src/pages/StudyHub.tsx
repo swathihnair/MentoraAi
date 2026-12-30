@@ -3,7 +3,7 @@ import {
   GraduationCap, Upload, Search, BookOpen, Zap, HelpCircle,
   Trash2, RefreshCw, FileText, Youtube, ExternalLink, Loader2,
   CheckCircle, XCircle, Clock, Plus, ArrowLeft, Star, AlertCircle,
-  Image as ImageIcon,
+  Download, Image as ImageIcon, X,
 } from 'lucide-react'
 import api from '@/services/api'
 
@@ -57,10 +57,10 @@ interface Recommendation {
   thumbnail?: string
 }
 
-type Tab = 'resources' | 'search' | 'recommendations'
 type StudyTool = 'summary' | 'flashcards' | 'quiz' | null
+type StudySearchTab = 'files' | 'recommendations'
 
-const ACCEPTED = '.pdf,.docx,.pptx,.png,.jpg,.jpeg,.bmp,.tiff,.tif,.webp,.gif'
+const ACCEPTED = '.pdf,.docx,.pptx,.png,.jpg,.jpeg,.bmp,.tiff,.tif,.webp,.gif,.txt,.md,.json,.csv,.log,.xml,.html,.css,.sql,.yaml,.yml,.toml,.ini,.py,.js,.jsx,.ts,.tsx,.java,.c,.h,.cpp,.hpp,.cs,.go,.rs,.rb,.php,.sh,.bat,.ps1'
 const IMAGE_TYPES = new Set(['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'tif', 'webp', 'gif'])
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -73,10 +73,10 @@ function formatBytes(bytes?: number) {
 
 function StatusBadge({ status }: { status: Resource['processing_status'] }) {
   const map = {
-    pending:    { icon: Clock,       color: 'text-yellow-600 bg-yellow-50 border-yellow-200', label: 'Pending'    },
-    processing: { icon: Loader2,     color: 'text-blue-600 bg-blue-50 border-blue-200',       label: 'Processing' },
-    completed:  { icon: CheckCircle, color: 'text-green-600 bg-green-50 border-green-200',    label: 'Ready'      },
-    failed:     { icon: XCircle,     color: 'text-red-600 bg-red-50 border-red-200',          label: 'Failed'     },
+    pending:    { icon: Clock,       color: 'text-ink bg-mustard/20 border-mustard', label: 'Pending'    },
+    processing: { icon: Loader2,     color: 'text-cobalt bg-cobalt/10 border-cobalt',       label: 'Processing' },
+    completed:  { icon: CheckCircle, color: 'text-teal bg-teal/10 border-teal',    label: 'Ready'      },
+    failed:     { icon: XCircle,     color: 'text-tomato bg-tomato/10 border-tomato',          label: 'Failed'     },
   }
   const { icon: Icon, color, label } = map[status] ?? map.pending
   return (
@@ -90,9 +90,9 @@ function StatusBadge({ status }: { status: Resource['processing_status'] }) {
 // ─── Upload Panel ─────────────────────────────────────────────────────────────
 
 function FileIcon({ type }: { type: string }) {
-  if (IMAGE_TYPES.has(type)) return <ImageIcon size={36} className="mx-auto text-purple-500" />
-  if (type === 'pdf') return <FileText size={36} className="mx-auto text-red-500" />
-  if (type === 'pptx') return <FileText size={36} className="mx-auto text-orange-500" />
+  if (IMAGE_TYPES.has(type)) return <ImageIcon size={36} className="mx-auto text-teal" />
+  if (type === 'pdf') return <FileText size={36} className="mx-auto text-tomato" />
+  if (type === 'pptx') return <FileText size={36} className="mx-auto text-mustard" />
   return <FileText size={36} className="mx-auto text-cobalt" />
 }
 
@@ -111,12 +111,14 @@ function UploadPanel({ onUploaded }: { onUploaded: () => void }) {
     setTitle(f.name.replace(/\.[^.]+$/, ''))
     const ext = f.name.split('.').pop()?.toLowerCase() ?? ''
     if (IMAGE_TYPES.has(ext)) {
-      const url = URL.createObjectURL(f)
-      setPreview(url)
+      setPreview(URL.createObjectURL(f))
     } else {
       setPreview(null)
     }
   }
+
+  // Revoke object URLs whenever the preview changes and on unmount.
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault()
@@ -154,7 +156,7 @@ function UploadPanel({ onUploaded }: { onUploaded: () => void }) {
       <div
         onDrop={handleDrop} onDragOver={(e) => e.preventDefault()}
         onClick={() => fileRef.current?.click()}
-        className="border-3 border-dashed border-ink rounded-xl p-6 text-center cursor-pointer hover:bg-paper-dark transition-colors"
+        className="rounded-xl border-2 border-dashed border-ink bg-paper-dark p-6 text-center cursor-pointer transition-colors hover:bg-cobalt/10"
       >
         <input ref={fileRef} type="file" accept={ACCEPTED} className="hidden" onChange={handleFile} />
         {file ? (
@@ -170,21 +172,21 @@ function UploadPanel({ onUploaded }: { onUploaded: () => void }) {
           <div className="space-y-2">
             <Upload size={36} className="mx-auto text-ink-light" />
             <p className="font-semibold">Drop your file here or click to browse</p>
-            <p className="text-sm text-ink-light">PDF · DOCX · PPTX · PNG · JPG · BMP · TIFF · WEBP · GIF — max 50 MB</p>
+            <p className="text-sm text-ink-light">Documents · images · text · code files — max 50 MB</p>
           </div>
         )}
       </div>
       <input type="text" placeholder="Title *" value={title} onChange={(e) => setTitle(e.target.value)} required
-        className="w-full px-4 py-2.5 border-2 border-ink rounded-lg bg-paper focus:outline-none focus:border-cobalt" />
-      <div className="grid grid-cols-2 gap-3">
+        className="w-full rounded-lg border-2 border-ink bg-paper px-4 py-2.5 focus:border-cobalt focus:outline-none" />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <input type="text" placeholder="Subject (e.g. Physics)" value={subject} onChange={(e) => setSubject(e.target.value)}
-          className="px-4 py-2.5 border-2 border-ink rounded-lg bg-paper focus:outline-none focus:border-cobalt" />
+          className="rounded-lg border-2 border-ink bg-paper px-4 py-2.5 focus:border-cobalt focus:outline-none" />
         <input type="text" placeholder="Topic (e.g. Thermodynamics)" value={topic} onChange={(e) => setTopic(e.target.value)}
-          className="px-4 py-2.5 border-2 border-ink rounded-lg bg-paper focus:outline-none focus:border-cobalt" />
+          className="rounded-lg border-2 border-ink bg-paper px-4 py-2.5 focus:border-cobalt focus:outline-none" />
       </div>
-      {error && <p className="text-red-600 text-sm flex items-center gap-1"><AlertCircle size={14} /> {error}</p>}
+      {error && <p className="text-tomato text-sm flex items-center gap-1"><AlertCircle size={14} /> {error}</p>}
       <button type="submit" disabled={!file || !title.trim() || uploading}
-        className="w-full py-3 bg-cobalt text-white font-bold rounded-lg border-2 border-ink shadow-[4px_4px_0px_#1a1a2e] hover:-translate-y-0.5 transition-transform disabled:opacity-50 flex items-center justify-center gap-2">
+        className="btn-comic w-full inline-flex items-center justify-center gap-2 disabled:cursor-not-allowed">
         {uploading ? <><Loader2 size={18} className="animate-spin" /> Uploading &amp; Processing…</> : <><Upload size={18} /> Upload &amp; Process</>}
       </button>
     </form>
@@ -200,36 +202,36 @@ function ResourceCard({ resource, onDelete, onReprocess, onSelect }: {
   onSelect: (r: Resource) => void
 }) {
   const typeColors: Record<string, string> = {
-    pdf:  'bg-red-100 text-red-700 border-red-200',
-    docx: 'bg-blue-100 text-blue-700 border-blue-200',
-    pptx: 'bg-orange-100 text-orange-700 border-orange-200',
-    png:  'bg-purple-100 text-purple-700 border-purple-200',
-    jpg:  'bg-purple-100 text-purple-700 border-purple-200',
-    jpeg: 'bg-purple-100 text-purple-700 border-purple-200',
-    bmp:  'bg-purple-100 text-purple-700 border-purple-200',
-    tiff: 'bg-purple-100 text-purple-700 border-purple-200',
-    tif:  'bg-purple-100 text-purple-700 border-purple-200',
-    webp: 'bg-purple-100 text-purple-700 border-purple-200',
-    gif:  'bg-purple-100 text-purple-700 border-purple-200',
+    pdf:  'bg-tomato/10 text-tomato border-tomato',
+    docx: 'bg-cobalt/10 text-cobalt border-cobalt',
+    pptx: 'bg-mustard/20 text-ink border-mustard',
+    png:  'bg-teal/10 text-teal border-teal',
+    jpg:  'bg-teal/10 text-teal border-teal',
+    jpeg: 'bg-teal/10 text-teal border-teal',
+    bmp:  'bg-teal/10 text-teal border-teal',
+    tiff: 'bg-teal/10 text-teal border-teal',
+    tif:  'bg-teal/10 text-teal border-teal',
+    webp: 'bg-teal/10 text-teal border-teal',
+    gif:  'bg-teal/10 text-teal border-teal',
   }
   return (
-    <div className="bg-white border-2 border-ink rounded-xl p-4 shadow-[3px_3px_0px_#1a1a2e] hover:shadow-[5px_5px_0px_#1a1a2e] transition-shadow">
+    <div className="comic-panel-sm rounded-xl p-4 transition-shadow hover:shadow-comic">
       <div className="flex items-start justify-between gap-2">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
-            <span className={`text-xs font-bold px-2 py-0.5 rounded border uppercase ${typeColors[resource.resource_type] ?? 'bg-gray-100 text-gray-700 border-gray-200'}`}>
+            <span className={`text-xs font-bold px-2 py-0.5 rounded border uppercase ${typeColors[resource.resource_type] ?? 'bg-paper-dark text-ink-light border-ink'}`}>
               {IMAGE_TYPES.has(resource.resource_type) ? '🖼 ' : ''}{resource.resource_type}
             </span>
             <StatusBadge status={resource.processing_status} />
           </div>
           <h3 className="font-bold truncate">{resource.title}</h3>
-          <p className="text-xs text-gray-500 mt-0.5">
+          <p className="text-xs text-ink-light mt-0.5">
             {[resource.subject, resource.topic].filter(Boolean).join(' › ')}
             {resource.chunk_count > 0 && ` · ${resource.chunk_count} chunks`}
             {resource.file_size ? ` · ${formatBytes(resource.file_size)}` : ''}
           </p>
           {resource.processing_status === 'failed' && resource.error_message && (
-            <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
+            <p className="text-xs text-tomato mt-1 flex items-center gap-1">
               <AlertCircle size={10} /> {resource.error_message.slice(0, 80)}
             </p>
           )}
@@ -237,16 +239,16 @@ function ResourceCard({ resource, onDelete, onReprocess, onSelect }: {
         <div className="flex items-center gap-1 shrink-0">
           {resource.processing_status === 'failed' && (
             <button onClick={() => onReprocess(resource.id)} title="Retry"
-              className="p-1.5 rounded hover:bg-gray-100 text-orange-500"><RefreshCw size={16} /></button>
+              className="p-1.5 rounded hover:bg-mustard/20 text-ink"><RefreshCw size={16} /></button>
           )}
           {resource.processing_status === 'completed' && (
             <button onClick={() => onSelect(resource)}
-              className="px-3 py-1.5 bg-cobalt text-white text-xs font-bold rounded border border-ink shadow-[2px_2px_0px_#1a1a2e] hover:-translate-y-0.5 transition-transform">
+              className="btn-comic-sm px-3 py-1.5 text-xs">
               Open
             </button>
           )}
           <button onClick={() => onDelete(resource.id)} title="Delete"
-            className="p-1.5 rounded hover:bg-red-50 text-red-500"><Trash2 size={16} /></button>
+            className="p-1.5 rounded hover:bg-tomato/10 text-tomato"><Trash2 size={16} /></button>
         </div>
       </div>
     </div>
@@ -288,7 +290,8 @@ function ResourceDetail({ resource, onBack }: { resource: Resource; onBack: () =
 
   const loadExisting = async () => {
     setLoadingFC(true)
-    try { setFlashcards(await api.listFlashcards(resource.id)) } catch {}
+    try { setFlashcards(await api.listFlashcards(resource.id)) }
+    catch (e: any) { setError(e?.response?.data?.detail || 'Failed to load flashcards') }
     finally { setLoadingFC(false) }
   }
 
@@ -306,13 +309,13 @@ function ResourceDetail({ resource, onBack }: { resource: Resource; onBack: () =
   }
 
   const handleFlashcardFlip = (fc: Flashcard) => {
-    setFlipped(p => {
-      const isNowFlipped = !p[fc.id]
-      if (isNowFlipped) {
-        api.reviewFlashcard(fc.id, true).catch(() => {})
-      }
-      return { ...p, [fc.id]: isNowFlipped }
-    })
+    const isNowFlipped = !flipped[fc.id]
+    setFlipped(p => ({ ...p, [fc.id]: isNowFlipped }))
+    if (isNowFlipped) {
+      api.reviewFlashcard(fc.id, true).catch((e: any) => {
+        setError(e?.response?.data?.detail || 'Failed to save flashcard review')
+      })
+    }
   }
 
   const handleQuizSubmit = async () => {
@@ -502,138 +505,236 @@ function ResourceDetail({ resource, onBack }: { resource: Resource; onBack: () =
 
 // ─── RAG Search ───────────────────────────────────────────────────────────────
 
-function RAGSearchPanel({ resources }: { resources: Resource[] }) {
-  const [question, setQuestion] = useState('')
+interface SearchFile {
+  id: string
+  title: string
+  resource_type: string
+  file_size?: number
+  modified_at?: string | null
+  score: number
+  snippet: string
+  highlights: { start: number; end: number }[]
+}
+
+function getDownloadFilename(file: SearchFile) {
+  const extension = `.${file.resource_type.replace(/^\./, '')}`
+  const title = file.title.trim()
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+    .replace(/[. ]+$/, '')
+  return title.toLowerCase().endsWith(extension.toLowerCase())
+    ? title
+    : `${title || 'study-material'}${extension}`
+}
+
+interface SearchFacet {
+  value: string
+  count: number
+}
+
+function getRecommendationTopic(query: string) {
+  return query
+    .replace(/\b(?:filetype|tag|after|before):(?:"(?:[^"\\]|\\.)*"|[^\s]+)/gi, ' ')
+    .replace(/"/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function HighlightedSnippet({ text, highlights }: {
+  text: string
+  highlights: SearchFile['highlights']
+}) {
+  const parts: React.ReactNode[] = []
+  let cursor = 0
+  highlights.forEach(({ start, end }, index) => {
+    if (start < cursor || end > text.length || start >= end) return
+    if (start > cursor) parts.push(text.slice(cursor, start))
+    parts.push(<mark key={`match-${index}`} className="rounded bg-yellow-200 px-0.5">{text.slice(start, end)}</mark>)
+    cursor = end
+  })
+  if (cursor < text.length) parts.push(text.slice(cursor))
+  return <>{parts}</>
+}
+
+function RAGSearchPanel({ resources, question, searchTrigger, onQuestionChange, onLoadingChange, onOpenFile, onDownloadFile }: {
+  resources: Resource[]
+  question: string
+  searchTrigger: number
+  onQuestionChange: (value: string) => void
+  onLoadingChange: (loading: boolean) => void
+  onOpenFile: (file: SearchFile) => void
+  onDownloadFile: (file: SearchFile) => void
+}) {
   const [resourceId, setResourceId] = useState('')
-  const [includeWeb, setIncludeWeb] = useState(true)
-  const [result, setResult] = useState<{ answer: string; sources: any[]; web_results: any[] } | null>(null)
+  const [result, setResult] = useState<{
+    files: SearchFile[]
+    facets: { filetypes: SearchFacet[]; tags: SearchFacet[] }
+    corrections: { from: string; to: string }[]
+  } | null>(null)
+  const [suggestions, setSuggestions] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
   const ready = resources.filter(r => r.processing_status === 'completed')
+  const prefix = question.trim().split(/\s+/).pop() ?? ''
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault()
+  useEffect(() => {
+    if (prefix.length < 2) {
+      setSuggestions([])
+      return
+    }
+
+    let active = true
+    const timer = window.setTimeout(() => {
+      api.ragSearchSuggestions(prefix, resourceId || undefined)
+        .then(data => { if (active) setSuggestions(data.suggestions || []) })
+        .catch((err: any) => {
+          if (active) setError(err?.response?.data?.detail || 'Search suggestions are unavailable.')
+        })
+    }, 200)
+
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [prefix, resourceId])
+
+  const addFilter = (filter: string) => {
+    onQuestionChange(`${question.trim()} ${filter}`.trim())
+  }
+
+  const handleSearch = async () => {
     if (!question.trim()) return
-    setLoading(true); setError(''); setResult(null)
+    setLoading(true); onLoadingChange(true); setError(''); setResult(null)
     try {
-      const data = await api.ragSearch(question.trim(), resourceId || undefined, includeWeb)
+      const data = await api.ragSearch(question.trim(), resourceId || undefined)
       setResult(data)
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Search failed. Try again.')
-    } finally { setLoading(false) }
+    } finally {
+      setLoading(false)
+      onLoadingChange(false)
+    }
   }
+
+  const handledTrigger = useRef(searchTrigger)
+  useEffect(() => {
+    if (handledTrigger.current === searchTrigger) return
+    handledTrigger.current = searchTrigger
+    void handleSearch()
+  }, [searchTrigger, handleSearch])
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border-2 border-ink rounded-xl p-5 shadow-[3px_3px_0px_#1a1a2e]">
-        <h2 className="font-bold text-lg mb-1 flex items-center gap-2"><Search size={20} /> Search</h2>
-        <p className="text-sm text-gray-500 mb-4">Search all your uploaded materials and the internet, or choose one document.</p>
-        <form onSubmit={handleSearch} className="space-y-3">
-          <textarea value={question} onChange={(e) => setQuestion(e.target.value)} rows={3}
-            placeholder="Ask anything — searches your documents + the web…"
-            className="w-full px-4 py-3 border-2 border-ink rounded-xl bg-white focus:outline-none focus:border-cobalt resize-none text-sm" />
-          <div className="flex gap-3 flex-wrap items-center">
-            <select value={resourceId} onChange={(e) => setResourceId(e.target.value)}
-              className="flex-1 min-w-0 border-2 border-ink rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-cobalt">
-              <option value="">All documents</option>
-              {ready.map(r => <option key={r.id} value={r.id}>{r.title}</option>)}
-            </select>
-            <label className="flex items-center gap-1.5 text-sm font-medium cursor-pointer select-none whitespace-nowrap">
-              <input type="checkbox" checked={includeWeb} onChange={e => setIncludeWeb(e.target.checked)}
-                className="w-4 h-4 accent-cobalt" />
-              🌐 Web search
-            </label>
-            <button type="submit" disabled={!question.trim() || loading}
-              className="px-5 py-2 bg-cobalt text-white font-bold rounded-lg border-2 border-ink shadow-[3px_3px_0px_#1a1a2e] hover:-translate-y-0.5 transition-transform disabled:opacity-50 flex items-center gap-2">
-              {loading ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />} Search
-            </button>
+      <div className="space-y-3">
+        {suggestions.length > 0 && (
+          <div className="flex flex-wrap gap-2" aria-label="Search suggestions">
+            {suggestions.map(suggestion => (
+              <button key={suggestion} type="button"
+                onClick={() => {
+                  onQuestionChange(question.replace(/[^\s]*$/, suggestion))
+                  setSuggestions([])
+                }}
+                className="rounded-full border-2 border-ink bg-paper px-3 py-1 text-xs transition-colors hover:bg-cobalt hover:text-white">
+                {suggestion}
+              </button>
+            ))}
           </div>
-        </form>
+        )}
+        <div className="flex gap-3 flex-wrap items-center">
+          <label htmlFor="study-search-resource" className="text-sm font-medium">In</label>
+          <select id="study-search-resource" value={resourceId} onChange={(e) => setResourceId(e.target.value)}
+            className="min-w-0 flex-1 rounded-lg border-2 border-ink bg-white px-3 py-2 text-sm focus:border-cobalt focus:outline-none">
+            <option value="">All documents</option>
+            {ready.map(r => <option key={r.id} value={r.id}>{r.title}</option>)}
+          </select>
+        </div>
       </div>
 
-      {error && <div className="bg-red-50 border-2 border-red-200 rounded-lg p-3 text-red-700 text-sm flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
+      {error && <div className="comic-panel flex items-center gap-2 border-tomato p-3 text-sm text-tomato"><AlertCircle size={16} /> {error}</div>}
 
       {loading && (
-        <div className="bg-white border-2 border-ink rounded-xl p-6 shadow-[3px_3px_0px_#1a1a2e] flex items-center gap-3 text-gray-500">
+        <div className="comic-panel-sm flex items-center gap-3 p-5 text-sm text-ink-light">
           <Loader2 size={20} className="animate-spin text-cobalt" />
-          <span>Searching documents{includeWeb ? ' and web' : ''}…</span>
+          <span>Searching your files…</span>
         </div>
       )}
 
       {result && (
         <div className="space-y-3">
-          {/* AI Answer */}
-          <div className="bg-white border-2 border-ink rounded-xl p-5 shadow-[3px_3px_0px_#1a1a2e]">
-            <h3 className="font-bold mb-3 flex items-center gap-2">
-              <BookOpen size={16} className="text-cobalt" /> Search overview
-            </h3>
-            <div className="text-sm leading-relaxed whitespace-pre-wrap">{result.answer}</div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {/* Document Sources */}
-            {result.sources.length > 0 && (
-              <div className="bg-white border-2 border-ink rounded-xl p-4 shadow-[3px_3px_0px_#1a1a2e]">
-                <h3 className="font-bold mb-3 text-sm flex items-center gap-2">
-                  <FileText size={14} className="text-blue-500" /> From Your Documents
-                </h3>
-                <div className="space-y-2">
-                  {result.sources.map((s: any, i: number) => (
-                    <div key={i} className="bg-gray-50 rounded-lg p-3 text-xs space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold truncate">{s.title}</span>
-                        <span className="text-gray-400 ml-2 shrink-0">{(s.relevance * 100).toFixed(0)}% match</span>
+          {result.corrections.length > 0 && (
+            <p className="rounded-lg border-2 border-cobalt bg-cobalt/10 p-3 text-sm text-cobalt">
+              Showing typo-tolerant matches for {result.corrections.map(item => `${item.from} → ${item.to}`).join(', ')}.
+            </p>
+          )}
+          {result.files.length > 0 ? (
+            <div className="comic-panel-sm rounded-xl p-4">
+              <h3 className="font-bold mb-3 text-sm flex items-center gap-2">
+                <FileText size={14} className="text-cobalt" /> Matching Files
+              </h3>
+              <div className="space-y-2">
+                {result.files.map(file => (
+                  <div key={file.id} className="rounded-lg border-2 border-ink bg-paper-dark p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <FileText size={16} className="shrink-0 text-cobalt" />
+                      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{file.title}</span>
+                      <span className="shrink-0 text-xs uppercase text-ink-light">{file.resource_type}</span>
+                      <div className="ml-auto flex shrink-0 gap-2">
+                        <button type="button" onClick={() => onOpenFile(file)}
+                          className="inline-flex items-center gap-1 rounded border-2 border-ink bg-white px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-cobalt hover:text-white">
+                          <ExternalLink size={13} /> Open file
+                        </button>
+                        <button type="button" onClick={() => onDownloadFile(file)}
+                          className="inline-flex items-center gap-1 rounded border-2 border-ink bg-white px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-cobalt hover:text-white">
+                          <Download size={13} /> Download
+                        </button>
                       </div>
-                      <p className="text-gray-500 leading-relaxed line-clamp-3">{s.excerpt}</p>
                     </div>
-                  ))}
-                </div>
+                    {file.snippet && (
+                      <p className="mt-2 text-xs leading-relaxed text-ink-light">
+                        <HighlightedSnippet text={file.snippet} highlights={file.highlights} />
+                      </p>
+                    )}
+                    {file.modified_at && (
+                      <p className="mt-1 text-[11px] text-ink-light">
+                        Modified {new Date(file.modified_at).toLocaleDateString()}
+                      </p>
+                    )}
+                  </div>
+                ))}
               </div>
-            )}
-
-            {/* Web Results */}
-            {result.web_results && result.web_results.length > 0 && (
-              <div className="bg-white border-2 border-ink rounded-xl p-4 shadow-[3px_3px_0px_#1a1a2e]">
-                <h3 className="font-bold mb-3 text-sm flex items-center gap-2">
-                  <ExternalLink size={14} className="text-green-500" /> From the Internet
-                </h3>
-                <div className="space-y-2">
-                  {result.web_results.map((r: any, i: number) => (
-                    <a key={i} href={r.url} target="_blank" rel="noopener noreferrer"
-                      className="block bg-gray-50 rounded-lg p-3 text-xs hover:bg-blue-50 transition-colors group">
-                      <div className="flex items-start justify-between gap-1">
-                        <p className="font-semibold group-hover:text-cobalt transition-colors line-clamp-1">{r.title}</p>
-                        <ExternalLink size={10} className="text-gray-300 shrink-0 mt-0.5" />
-                      </div>
-                      <p className="text-gray-400 mt-0.5 text-xs">{r.source}</p>
-                      <p className="text-gray-500 leading-relaxed mt-1 line-clamp-2">{r.snippet}</p>
-                    </a>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {includeWeb && (!result.web_results || result.web_results.length === 0) && (
-            <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-3 text-blue-700 text-sm">
-              No internet results were returned. Internet search may be unavailable; your uploaded-material results are shown separately.
+            </div>
+          ) : (
+            <div className="comic-panel border-mustard bg-mustard/10 p-3 text-sm">
+              No results found. Try a broader query or remove a filter.
             </div>
           )}
 
-          {!includeWeb && result.sources.length === 0 && (!result.web_results || result.web_results.length === 0) && (
-            <div className="bg-yellow-50 border-2 border-yellow-200 rounded-lg p-3 text-yellow-700 text-sm">
-              No results found. Try uploading documents or rephrasing your question.
+          {(result.facets.filetypes.length > 0 || result.facets.tags.length > 0) && (
+            <div className="flex flex-wrap gap-2">
+              {result.facets.filetypes.map(facet => (
+                <button key={`filetype-${facet.value}`} type="button"
+                  onClick={() => addFilter(`filetype:${facet.value}`)}
+                  className="rounded-full border-2 border-ink bg-white px-3 py-1 text-xs transition-colors hover:bg-cobalt hover:text-white">
+                  {facet.value} · {facet.count}
+                </button>
+              ))}
+              {result.facets.tags.map(facet => (
+                <button key={`tag-${facet.value}`} type="button"
+                  onClick={() => addFilter(`tag:"${facet.value.replace(/"/g, '\\"')}"`)}
+                  className="rounded-full border-2 border-ink bg-white px-3 py-1 text-xs transition-colors hover:bg-cobalt hover:text-white">
+                  {facet.value} · {facet.count}
+                </button>
+              ))}
             </div>
           )}
         </div>
       )}
 
       {ready.length === 0 && !result && (
-        <div className="bg-white border-2 border-ink rounded-xl p-8 text-center text-gray-400 shadow-[3px_3px_0px_#1a1a2e]">
+        <div className="comic-panel p-8 text-center text-ink-light">
           <FileText size={36} className="mx-auto mb-2 opacity-30" />
           <p className="font-medium">No documents uploaded yet</p>
-          <p className="text-sm mt-1">You can still search — web results will be shown</p>
+          <p className="text-sm mt-1">Upload study materials to search their content here.</p>
         </div>
       )}
     </div>
@@ -642,75 +743,85 @@ function RAGSearchPanel({ resources }: { resources: Resource[] }) {
 
 // ─── Recommendations ──────────────────────────────────────────────────────────
 
-function RecommendationsPanel() {
-  const [topic, setTopic] = useState('')
-  const [subject, setSubject] = useState('')
-  const [types, setTypes] = useState({ youtube: true, course: true, book: true })
+function RecommendationsPanel({ topic, searchTrigger, onLoadingChange }: {
+  topic: string
+  searchTrigger: number
+  onLoadingChange: (loading: boolean) => void
+}) {
+  const [types, setTypes] = useState({ youtube: true, course: true, book: true, google: true })
   const [results, setResults] = useState<Recommendation[]>([])
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const hasSelectedType = Object.values(types).some(Boolean)
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSearch = async () => {
     if (!topic.trim()) return
-    setLoading(true); setError(''); setResults([])
+    if (!hasSelectedType) {
+      setError('Select at least one resource type.')
+      return
+    }
+    onLoadingChange(true); setError(''); setResults([])
     const typeStr = Object.entries(types).filter(([, v]) => v).map(([k]) => k).join(',')
-    try { setResults((await api.getRecommendations(topic.trim(), subject.trim(), typeStr)).recommendations || []) }
+    try { setResults((await api.getRecommendations(topic.trim(), '', typeStr)).recommendations || []) }
     catch (err: any) { setError(err?.response?.data?.detail || 'Failed to fetch recommendations.') }
-    finally { setLoading(false) }
+    finally { onLoadingChange(false) }
   }
 
+  const handledTrigger = useRef(searchTrigger)
+  useEffect(() => {
+    if (handledTrigger.current === searchTrigger) return
+    handledTrigger.current = searchTrigger
+    void handleSearch()
+  }, [searchTrigger, handleSearch])
+
   const typeIcon: Record<string, React.ReactNode> = {
-    youtube: <Youtube size={14} className="text-red-500" />,
-    course:  <Star size={14} className="text-yellow-500" />,
-    book:    <BookOpen size={14} className="text-blue-500" />,
+    youtube: <Youtube size={14} className="text-tomato" />,
+    course:  <Star size={14} className="text-mustard" />,
+    book:    <BookOpen size={14} className="text-cobalt" />,
+    google:  <Search size={14} className="text-teal" />,
+  }
+  const typeLabel: Record<keyof typeof types, string> = {
+    youtube: 'YouTube',
+    course: 'Courses',
+    book: 'Books',
+    google: 'Google',
   }
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border-2 border-ink rounded-xl p-5 shadow-[3px_3px_0px_#1a1a2e]">
-        <h2 className="font-bold text-lg mb-4 flex items-center gap-2"><Star size={20} /> Resource Recommendations</h2>
-        <form onSubmit={handleSearch} className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Topic * (e.g. Machine Learning)" required
-              className="px-4 py-2.5 border-2 border-ink rounded-lg bg-white focus:outline-none focus:border-cobalt" />
-            <input type="text" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject (optional)"
-              className="px-4 py-2.5 border-2 border-ink rounded-lg bg-white focus:outline-none focus:border-cobalt" />
-          </div>
-          <div className="flex items-center gap-4 flex-wrap">
-            {(['youtube', 'course', 'book'] as const).map(t => (
-              <label key={t} className="flex items-center gap-1.5 cursor-pointer select-none text-sm font-medium capitalize">
-                <input type="checkbox" checked={types[t]} onChange={(e) => setTypes(p => ({ ...p, [t]: e.target.checked }))} className="w-4 h-4 accent-cobalt" />
-                {typeIcon[t]} {t}s
+      <div className="comic-panel-sm flex flex-col gap-4 bg-gradient-to-r from-cobalt/10 to-teal/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="min-w-0 text-sm text-ink-light">
+          Recommendations for <span className="break-words font-semibold text-ink">{topic || 'Enter a topic above'}</span>
+        </p>
+        <fieldset className="flex flex-wrap items-center gap-2">
+          <legend className="sr-only">Recommendation sources</legend>
+            {(['youtube', 'course', 'book', 'google'] as const).map(t => (
+              <label key={t} className="inline-flex cursor-pointer select-none items-center gap-1.5 rounded-lg border-2 border-ink bg-paper px-3 py-2 text-sm font-medium transition-colors hover:bg-paper-dark">
+                <input type="checkbox" checked={types[t]} onChange={(e) => setTypes(p => ({ ...p, [t]: e.target.checked }))} className="h-4 w-4 accent-cobalt" />
+                {typeIcon[t]} <span>{typeLabel[t]}</span>
               </label>
             ))}
-            <button type="submit" disabled={!topic.trim() || loading}
-              className="ml-auto px-5 py-2 bg-cobalt text-white font-bold rounded-lg border-2 border-ink shadow-[3px_3px_0px_#1a1a2e] hover:-translate-y-0.5 transition-transform disabled:opacity-50 flex items-center gap-2">
-              {loading ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />} Find Resources
-            </button>
-          </div>
-        </form>
+        </fieldset>
       </div>
-      {error && <div className="bg-red-50 border-2 border-red-200 rounded-lg p-3 text-red-700 text-sm flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
+      {error && <div className="comic-panel flex items-center gap-2 border-tomato p-3 text-sm text-tomato"><AlertCircle size={16} /> {error}</div>}
       {results.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {results.map((rec, i) => (
             <a key={i} href={rec.url} target="_blank" rel="noopener noreferrer"
-              className="bg-white border-2 border-ink rounded-xl p-4 shadow-[3px_3px_0px_#1a1a2e] hover:shadow-[5px_5px_0px_#1a1a2e] transition-shadow block group">
+              className="comic-panel-sm group block rounded-xl p-4 transition-shadow hover:shadow-comic">
               <div className="flex items-start gap-3">
                 {rec.thumbnail
                   ? <img src={rec.thumbnail} alt="" className="w-20 h-14 object-cover rounded border border-ink shrink-0" />
-                  : <div className="w-20 h-14 bg-gray-100 rounded border border-ink flex items-center justify-center shrink-0">{typeIcon[rec.type]}</div>
+                  : <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-lg border-2 border-ink bg-paper-dark">{typeIcon[rec.type]}</div>
                 }
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 mb-1">
-                    <span className="text-xs font-bold uppercase text-gray-400">{rec.platform || rec.type}</span>
+                    <span className="text-xs font-bold uppercase text-ink-light">{rec.platform || rec.type}</span>
                     {typeIcon[rec.type]}
                   </div>
                   <p className="font-semibold text-sm line-clamp-2 group-hover:text-cobalt transition-colors">{rec.title}</p>
-                  {rec.why && <p className="text-xs text-gray-400 mt-1 line-clamp-2">{rec.why}</p>}
+                  {rec.why && <p className="mt-1 line-clamp-2 text-xs text-ink-light">{rec.why}</p>}
                 </div>
-                <ExternalLink size={14} className="text-gray-300 shrink-0 mt-1" />
+                <ExternalLink size={14} className="mt-1 shrink-0 text-ink-light" />
               </div>
             </a>
           ))}
@@ -723,27 +834,36 @@ function RecommendationsPanel() {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function StudyHub() {
-  const [tab, setTab] = useState<Tab>('resources')
+  const [searchTab, setSearchTab] = useState<StudySearchTab>('files')
+  const [searchQuery, setSearchQuery] = useState('')
   const [resources, setResources] = useState<Resource[]>([])
   const [loadingResources, setLoadingResources] = useState(true)
   const [showUpload, setShowUpload] = useState(false)
   const [selected, setSelected] = useState<Resource | null>(null)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const needsPollingRef = useRef(false)
+  const [pageError, setPageError] = useState('')
+  const [searchTrigger, setSearchTrigger] = useState(0)
+  const [searchLoading, setSearchLoading] = useState(false)
 
   const fetchResources = async () => {
-    try { setResources(await api.listResources()) }
-    catch {}
+    try {
+      const loaded: Resource[] = await api.listResources()
+      setResources(loaded)
+      needsPollingRef.current = loaded.some(
+        r => r.processing_status === 'pending' || r.processing_status === 'processing'
+      )
+      setPageError('')
+    } catch (e: any) {
+      setPageError(e?.response?.data?.detail || 'Could not load your materials. Check your connection and sign-in.')
+    }
     finally { setLoadingResources(false) }
   }
 
   useEffect(() => {
-    fetchResources()
+    void fetchResources()
     pollRef.current = setInterval(() => {
-      setResources(prev => {
-        const needsPoll = prev.some(r => r.processing_status === 'pending' || r.processing_status === 'processing')
-        if (needsPoll) fetchResources()
-        return prev
-      })
+      if (needsPollingRef.current) void fetchResources()
     }, 4000)
     return () => { if (pollRef.current) clearInterval(pollRef.current) }
   }, [])
@@ -754,87 +874,191 @@ export default function StudyHub() {
       await api.deleteResource(id)
       setResources(p => p.filter(r => r.id !== id))
       if (selected?.id === id) setSelected(null)
-    } catch {}
+    } catch (e: any) {
+      setPageError(e?.response?.data?.detail || 'Failed to delete this material.')
+    }
   }
 
   const handleReprocess = async (id: string) => {
     try {
       await api.processResource(id)
-      setResources(p => p.map(r => r.id === id ? { ...r, processing_status: 'pending' } : r))
-    } catch {}
+      await fetchResources()
+    } catch (e: any) {
+      setPageError(e?.response?.data?.detail || 'Failed to reprocess this material.')
+    }
   }
 
-  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: 'resources',       label: 'My Materials', icon: <FileText size={16} /> },
-    { id: 'search',          label: 'Search',       icon: <Search size={16} />   },
-    { id: 'recommendations', label: 'Discover',     icon: <Star size={16} />     },
-  ]
+  const handleOpenSearchFile = async (file: SearchFile) => {
+    const fileWindow = window.open('', '_blank')
+    if (!fileWindow) {
+      setPageError('Allow pop-ups to open the file in a new tab.')
+      return
+    }
+    fileWindow.opener = null
+
+    try {
+      await api.recordResourceAccess(file.id)
+      const response = await api.getResourceFile(file.id)
+      const fileUrl = URL.createObjectURL(response.data)
+      fileWindow.location.href = fileUrl
+      window.setTimeout(() => URL.revokeObjectURL(fileUrl), 300_000)
+    } catch (e: any) {
+      fileWindow.close()
+      setPageError(e?.response?.data?.detail || 'Could not open this file.')
+    }
+  }
+
+  const handleDownloadSearchFile = async (file: SearchFile) => {
+    try {
+      const response = await api.getResourceFile(file.id, true)
+      const fileUrl = URL.createObjectURL(response.data)
+      const link = document.createElement('a')
+      link.href = fileUrl
+      link.download = getDownloadFilename(file)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(fileUrl), 60_000)
+    } catch (e: any) {
+      setPageError(e?.response?.data?.detail || 'Could not download this file.')
+    }
+  }
+
+  const handleStudySearch = (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!searchQuery.trim() || searchLoading) return
+    setSearchTrigger(trigger => trigger + 1)
+  }
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-      {/* Page Header */}
-      <div className="bg-white border-2 border-ink rounded-xl p-6 shadow-[4px_4px_0px_#1a1a2e] flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-4xl font-black mb-1 flex items-center gap-3">
-            <GraduationCap size={40} className="text-teal-500" /> Study Hub
-          </h1>
-          <p className="text-gray-500">Upload documents · Search with AI · Generate study tools</p>
+    <div className="mx-auto max-w-6xl space-y-6 pb-8">
+      <header className="comic-panel flex flex-col gap-4 bg-gradient-to-r from-cobalt/10 to-teal/10 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border-2 border-ink bg-cobalt text-paper shadow-comic-sm">
+            <GraduationCap size={26} />
+          </div>
+          <div className="min-w-0">
+            <h1 className="font-comic text-3xl tracking-wide sm:text-4xl">Study Hub</h1>
+            <p className="mt-1 text-sm text-ink-light">Search and organize your study materials.</p>
+          </div>
         </div>
-        <button onClick={() => { setShowUpload(!showUpload); setTab('resources') }}
-          className="flex items-center gap-2 px-5 py-3 bg-cobalt text-white font-bold rounded-xl border-2 border-ink shadow-[4px_4px_0px_#1a1a2e] hover:-translate-y-0.5 transition-transform">
-          <Plus size={18} /> Upload Material
+        <button type="button" onClick={() => setShowUpload(open => !open)} aria-expanded={showUpload}
+          className="btn-comic-sm inline-flex min-h-11 items-center justify-center gap-2">
+          {showUpload ? <X size={17} /> : <Upload size={17} />}
+          {showUpload ? 'Close upload' : 'Add material'}
         </button>
-      </div>
+      </header>
 
-      {/* Upload Panel */}
-      {showUpload && (
-        <div className="bg-white border-2 border-ink rounded-xl p-6 shadow-[4px_4px_0px_#1a1a2e]">
-          <h2 className="font-bold text-lg mb-4 flex items-center gap-2"><Upload size={18} /> Upload New Material</h2>
-          <UploadPanel onUploaded={() => { fetchResources(); setShowUpload(false) }} />
+      {pageError && (
+        <div role="alert" className="comic-panel flex items-center gap-2 border-tomato p-3 text-sm text-tomato">
+          <AlertCircle size={16} /> {pageError}
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="flex gap-2 border-b-2 border-ink">
-        {tabs.map(t => (
-          <button key={t.id} onClick={() => { setTab(t.id); setSelected(null) }}
-            className={`flex items-center gap-1.5 px-4 py-2.5 font-semibold text-sm rounded-t-lg border-2 border-b-0 border-ink transition-colors
-              ${tab === t.id ? 'bg-cobalt text-white' : 'bg-white hover:bg-gray-50'}`}>
-            {t.icon} {t.label}
-          </button>
-        ))}
-      </div>
+      {showUpload && (
+        <section aria-labelledby="upload-heading" className="comic-panel p-5 sm:p-6">
+          <div className="mb-4">
+            <h2 id="upload-heading" className="font-comic text-2xl">Upload study material</h2>
+            <p className="mt-1 text-sm text-ink-light">Add a document to search it and create study tools.</p>
+          </div>
+          <UploadPanel onUploaded={() => { void fetchResources(); setShowUpload(false) }} />
+        </section>
+      )}
 
-      {/* Tab Content */}
-      {tab === 'resources' && (
-        selected ? (
+      <section aria-label="Study Hub search" className="comic-panel space-y-5 p-4 sm:p-6">
+        <div role="tablist" aria-label="Search type" className="inline-flex max-w-full flex-wrap gap-1 rounded-lg border-2 border-ink bg-paper-dark p-1">
+          <button type="button" role="tab" aria-selected={searchTab === 'files'}
+            onClick={() => setSearchTab('files')}
+            className={`inline-flex items-center gap-2 rounded-md border-2 border-ink px-3 py-2 text-sm font-semibold transition-colors sm:px-4
+              ${searchTab === 'files' ? 'bg-cobalt text-white shadow-comic-sm' : 'bg-paper hover:bg-paper-dark'}`}>
+            <FileText size={16} /> Search files
+          </button>
+          <button type="button" role="tab" aria-selected={searchTab === 'recommendations'}
+            onClick={() => setSearchTab('recommendations')}
+            className={`inline-flex items-center gap-2 rounded-md border-2 border-ink px-3 py-2 text-sm font-semibold transition-colors sm:px-4
+              ${searchTab === 'recommendations' ? 'bg-cobalt text-white shadow-comic-sm' : 'bg-paper hover:bg-paper-dark'}`}>
+            <Star size={16} /> Recommendations
+          </button>
+        </div>
+
+        <form onSubmit={handleStudySearch} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="min-w-0 flex-1">
+            <label htmlFor="study-search-query" className="mb-2 block text-sm font-semibold">
+              {searchTab === 'files' ? 'Search your files' : 'Find learning resources'}
+            </label>
+            <textarea id="study-search-query" value={searchQuery} onChange={event => setSearchQuery(event.target.value)}
+              rows={2}
+              placeholder={searchTab === 'files'
+                ? 'e.g. "breadth first" OR graph filetype:pdf tag:computer-science'
+                : 'e.g. machine learning, thermodynamics, or graph theory'}
+              className="w-full resize-none rounded-lg border-2 border-ink bg-white px-4 py-3 text-sm transition focus:border-cobalt focus:outline-none" />
+          </div>
+          <button type="submit" disabled={!searchQuery.trim() || searchLoading}
+            className="btn-comic-sm inline-flex min-h-12 shrink-0 items-center justify-center gap-2 px-5 py-3 disabled:cursor-not-allowed">
+            {searchLoading ? <Loader2 size={17} className="animate-spin" /> : <Search size={17} />}
+            Search
+          </button>
+        </form>
+
+        {searchTab === 'files' ? (
+          <div role="tabpanel" aria-label="Search files">
+            <RAGSearchPanel resources={resources} question={searchQuery} searchTrigger={searchTrigger}
+              onQuestionChange={setSearchQuery} onLoadingChange={setSearchLoading}
+              onOpenFile={file => { void handleOpenSearchFile(file) }}
+              onDownloadFile={file => { void handleDownloadSearchFile(file) }} />
+          </div>
+        ) : (
+          <div role="tabpanel" aria-label="Resource recommendations">
+            <RecommendationsPanel topic={getRecommendationTopic(searchQuery)} searchTrigger={searchTrigger}
+              onLoadingChange={setSearchLoading} />
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="study-materials-heading" className="space-y-4">
+        <div>
+          <h2 id="study-materials-heading" className="font-comic text-2xl">
+            {selected ? 'Material Details' : 'My Materials'}
+            {!selected && <span className="ml-2 align-middle font-sans text-sm font-medium text-ink-light">({resources.length})</span>}
+          </h2>
+          {!selected && <p className="mt-1 text-sm text-ink-light">Your uploaded resources and study notes.</p>}
+        </div>
+
+        {selected ? (
           <ResourceDetail resource={selected} onBack={() => setSelected(null)} />
         ) : (
-          <div className="space-y-3">
+          <>
             {loadingResources && (
-              <div className="flex items-center justify-center py-12 text-gray-400 gap-2">
-                <Loader2 size={24} className="animate-spin" /> Loading materials…
+              <div className="flex items-center justify-center gap-2 py-12 text-sm text-ink-light">
+                <Loader2 size={20} className="animate-spin text-cobalt" /> Loading materials…
               </div>
             )}
-            {!loadingResources && resources.length === 0 && (
-              <div className="bg-white border-2 border-ink rounded-xl p-12 text-center shadow-[4px_4px_0px_#1a1a2e] space-y-3">
-                <GraduationCap size={48} className="mx-auto opacity-20" />
-                <p className="text-lg font-semibold text-gray-400">No materials yet</p>
-                <p className="text-sm text-gray-400">Upload a PDF, DOCX, or PPTX to get started</p>
+            {!loadingResources && resources.length === 0 && !pageError && (
+              <div className="comic-panel space-y-3 border-dashed px-6 py-10 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border-2 border-ink bg-teal text-white shadow-comic-sm">
+                  <GraduationCap size={24} />
+                </div>
+                <div>
+                  <p className="font-semibold">No materials yet</p>
+                  <p className="mt-1 text-sm text-ink-light">Add a file to search its contents and create study tools.</p>
+                </div>
                 <button onClick={() => setShowUpload(true)}
-                  className="mt-2 px-5 py-2.5 bg-cobalt text-white font-bold rounded-xl border-2 border-ink shadow-[3px_3px_0px_#1a1a2e] hover:-translate-y-0.5 transition-transform inline-flex items-center gap-2">
-                  <Upload size={16} /> Upload Material
+                  className="btn-comic-sm inline-flex items-center gap-2">
+                  <Upload size={16} /> Add your first file
                 </button>
               </div>
             )}
-            {resources.map(r => (
-              <ResourceCard key={r.id} resource={r} onDelete={handleDelete} onReprocess={handleReprocess} onSelect={setSelected} />
-            ))}
-          </div>
-        )
-      )}
-      {tab === 'search' && <RAGSearchPanel resources={resources} />}
-      {tab === 'recommendations' && <RecommendationsPanel />}
+            {resources.length > 0 && (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {resources.map(resource => (
+                  <ResourceCard key={resource.id} resource={resource} onDelete={handleDelete}
+                    onReprocess={handleReprocess} onSelect={setSelected} />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </section>
     </div>
   )
 }

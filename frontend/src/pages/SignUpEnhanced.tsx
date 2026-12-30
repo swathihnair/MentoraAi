@@ -86,14 +86,14 @@ export default function SignUpEnhanced() {
       // Test if username is valid by calling the LeetCode API
       const response = await fetch(`http://localhost:8000/api/v1/leetcode/test/${data.leetcodeUsername}`)
       if (response.ok) {
-        const result = await response.json()
+        await response.json()
         setLeetcodeConnected(true)
         // Update with profile data if needed
       } else {
         setError('LeetCode username not found or profile is private. Please ensure your profile is public.')
         setLeetcodeConnected(false)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to verify LeetCode username. Please try again.')
       setLeetcodeConnected(false)
     } finally {

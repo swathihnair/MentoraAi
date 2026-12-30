@@ -125,22 +125,6 @@ export default function CareerHub() {
     feedback: ''
   })
 
-  const skillGapAnalysis = {
-    target_role: 'Senior Software Engineer',
-    acquired_skills: ['Python', 'JavaScript', 'SQL', 'Git'],
-    missing_skills: ['Kubernetes', 'Go', 'System Design'],
-    readiness_score: 72
-  }
-
-  const placementReadiness = {
-    overall_score: 78,
-    skills_score: 25,
-    certificates_score: 20,
-    resume_score: 20,
-    interview_practice_score: 13,
-    next_steps: ['Practice technical interviews', 'Improve system design skills', 'Target specific companies']
-  }
-
   const handleAddCertificate = () => {
     if (newCert.name && newCert.issuing_organization) {
       setCertificates([

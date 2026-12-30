@@ -10,10 +10,10 @@ interface ResumeComparisonProps {
 }
 
 export default function ResumeComparison({
-  analysisId,
-  suggestions,
+  analysisId: _analysisId,
+  suggestions: _suggestions,
   onComplete,
-  onError,
+  onError: _onError,
   onBack
 }: ResumeComparisonProps) {
   const [view, setView] = useState<'split' | 'original' | 'suggested'>('split')

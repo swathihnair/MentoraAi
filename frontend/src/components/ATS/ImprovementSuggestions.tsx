@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import { Lightbulb, Check, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import api from '../../services/api'
 
 interface Suggestion {
@@ -23,10 +23,10 @@ interface ImprovementSuggestionsProps {
 
 export default function ImprovementSuggestions({
   analysisId,
-  suggestions: initialSuggestions,
+  suggestions: _initialSuggestions,
   onReady,
   onError,
-  onLoading,
+  onLoading: _onLoading,
   onBack
 }: ImprovementSuggestionsProps) {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
@@ -90,7 +90,7 @@ export default function ImprovementSuggestions({
         s.id === suggestionId ? { ...s, is_accepted: true } : s
       ))
       setAcceptedCount(acceptedCount + 1)
-    } catch (error) {
+    } catch {
       onError('Failed to accept suggestion')
     }
   }
@@ -104,7 +104,7 @@ export default function ImprovementSuggestions({
       setSuggestions(suggestions.map(s =>
         s.id === suggestionId ? { ...s, is_accepted: false } : s
       ))
-    } catch (error) {
+    } catch {
       onError('Failed to reject suggestion')
     }
   }

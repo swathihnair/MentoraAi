@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
-  BookOpen, Send, Plus, Trash2, ChevronLeft, Loader2,
+  Send, Plus, Trash2, ChevronLeft, Loader2,
   ThumbsUp, ThumbsDown, Bot, User, AlertCircle, GraduationCap,
   FileText, Lightbulb, Sparkles, Brain, X,
 } from 'lucide-react'
@@ -51,7 +51,6 @@ function renderContent(text: string) {
 
     // Code block
     if (line.startsWith('```')) {
-      const lang = line.slice(3).trim()
       const codeLines: string[] = []
       i++
       while (i < lines.length && !lines[i].startsWith('```')) {

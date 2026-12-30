@@ -30,7 +30,7 @@ export default function AnalysisHistory({
         const response = await api.client.get('/ats/history')
         setHistory(response.data)
         onError('')
-      } catch (error) {
+      } catch {
         onError('Failed to load history')
       } finally {
         setLoading(false)
