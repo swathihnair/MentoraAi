@@ -1,7 +1,4 @@
-"""
-Resource recommendation service.
-Suggests YouTube videos, courses, and books based on the student's topic.
-"""
+"""Resource recommendations for YouTube, courses, books, and Google Search."""
 import json
 import re
 import logging
@@ -53,12 +50,12 @@ def _llm_recommendations(topic: str, subject: str = "", count: int = 8) -> List[
     system = (
         "You are an expert academic advisor. Recommend high-quality, freely accessible learning resources. "
         "Return a JSON array. Each item must have: "
-        '{"type": "youtube|course|book", "title": "...", "description": "...", "url": "...", "platform": "...", "why": "..."}. '
+        '{"type": "youtube", "title": "...", "description": "...", "url": "...", "platform": "...", "why": "..."}. '
         "Use real, accurate URLs only (YouTube channels/playlists, Coursera, edX, Khan Academy, etc.)."
     )
     user = (
         f"Topic: {topic}\nSubject area: {subject or 'General'}\n\n"
-        f"Recommend {count} high-quality learning resources (mix of YouTube, courses, books) "
+        f"Recommend {count} high-quality YouTube learning resources "
         f"for a university student. Return a JSON array."
     )
 
@@ -85,26 +82,29 @@ def get_recommendations(
     selected_types = [
         resource_type.strip().lower()
         for resource_type in (resource_types or ["youtube", "course", "book"])
-        if resource_type.strip().lower() in {"youtube", "course", "book"}
+        if resource_type.strip().lower() in {"youtube", "course", "book", "google"}
     ]
     if not selected_types:
         selected_types = ["youtube", "course", "book"]
 
     results = []
+    include_google = "google" in selected_types
+    result_limit = count - int(include_google)
+    generated_types = set(selected_types) & {"youtube"}
 
-    if "youtube" in selected_types:
+    if "youtube" in generated_types and result_limit > 0:
         query = f"{topic} {subject} tutorial lecture".strip()
-        results.extend(_youtube_search(query, max_results=min(5, count)))
+        results.extend(_youtube_search(query, max_results=min(5, result_limit)))
 
-    remaining = count - len(results)
-    if remaining > 0:
+    remaining = result_limit - len(results)
+    if remaining > 0 and generated_types:
         for item in _llm_recommendations(topic, subject, count=remaining + 2):
             if (
-                item.get("type", "").lower() in selected_types
+                item.get("type", "").lower() in generated_types
                 and str(item.get("url", "")).startswith(("https://", "http://"))
             ):
                 results.append(item)
-            if len(results) >= count:
+            if len(results) >= result_limit:
                 break
 
     existing_types = {item.get("type", "").lower() for item in results}
@@ -117,22 +117,38 @@ def get_recommendations(
             "platform": "YouTube",
         },
         "course": {
-            "title": f"Find courses about {search_query}",
-            "url": f"https://www.coursera.org/search?query={encoded_query}",
-            "platform": "Coursera",
+            "title": f"Search Class Central for courses about {search_query}",
+            "url": f"https://www.classcentral.com/search?q={encoded_query}",
+            "platform": "Class Central",
         },
         "book": {
-            "title": f"Find books about {search_query}",
-            "url": f"https://books.google.com/books?q={encoded_query}",
-            "platform": "Google Books",
+            "title": f"Search NDLI for books about {search_query}",
+            "url": f"https://ndl.iitkgp.ac.in/he_search?key={encoded_query}",
+            "platform": "NDLI",
+        },
+        "google": {
+            "title": f"Search Google for {search_query}",
+            "url": f"https://www.google.com/search?q={encoded_query}",
+            "platform": "Google",
         },
     }
     for resource_type in selected_types:
-        if resource_type in existing_types or len(results) >= count:
+        if resource_type == "google":
+            continue
+        if resource_type in existing_types or len(results) >= result_limit:
             continue
         item = fallbacks[resource_type]
         results.append({
             "type": resource_type,
+            **item,
+            "description": f"Open live {item['platform']} search results for this study topic.",
+            "why": "Live search results; no API key is required.",
+        })
+
+    if include_google and "google" not in existing_types:
+        item = fallbacks["google"]
+        results.append({
+            "type": "google",
             **item,
             "description": f"Open live {item['platform']} search results for this study topic.",
             "why": "Live search results; no API key is required.",

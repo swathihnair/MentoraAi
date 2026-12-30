@@ -20,6 +20,7 @@ from app.db.base_class import Base
 from app.db.session import get_db
 from app.services.document_processor import split_into_chunks
 from app.services import rag_service
+from app.services import hybrid_search_service
 from app.services import recommendation_service, study_tools_service
 from app.models.user import User
 
@@ -57,6 +58,125 @@ def test_chunking_preserves_text_and_rejects_empty_input():
     assert split_into_chunks("   \n") == []
 
 
+def test_weighted_file_search_requires_every_query_term():
+    record = {
+        "name": {"invoice"},
+        "tags": {"invoice"},
+        "path": {"invoice"},
+        "content": {"invoice": 3, "2026": 1, "explores": 2},
+    }
+
+    assert rag_service._score_file_record(["invoice", "2026"], record) == 29
+    assert rag_service._score_file_record(["invoice", "2026", "explore"], record) == 32
+    assert rag_service._score_file_record(["invoice", "missing"], record) == 0
+
+
+def test_weighted_file_search_matches_joined_letter_number_terms():
+    joined_query = rag_service._file_search_tokens("mcn401")
+    spaced_query = rag_service._file_search_tokens("MCN 401")
+    record = {
+        "name": set(),
+        "tags": set(),
+        "path": set(),
+        "content": {
+            token: 1
+            for token in rag_service._file_search_tokens("MCN 401 notes")
+        },
+    }
+
+    assert joined_query == spaced_query == ["mcn", "401"]
+    assert rag_service._score_file_record(joined_query, record) > 0
+
+
+def test_hybrid_query_parses_phrases_boolean_operators_and_quoted_tags():
+    query = hybrid_search_service._parse_query(
+        '"breadth first" OR graph tag:"Computer Science" after:2026-01-01'
+    )
+
+    assert query["filters"]["tags"] == ["computer science"]
+    assert query["filters"]["after"].isoformat() == "2026-01-01"
+    assert query["has_boolean_or_phrase"] is True
+    assert query["terms"] == ["breadth", "first", "graph"]
+    assert len(query["groups"]) == 2
+
+
+def test_hybrid_query_rejects_invalid_date_filter():
+    try:
+        hybrid_search_service._parse_query("notes after:01-31-2026")
+        raise AssertionError("invalid date filter should fail")
+    except ValueError as exc:
+        assert "YYYY-MM-DD" in str(exc)
+
+
+def test_google_recommendation_returns_search_link_without_provider_calls(monkeypatch):
+    def fail_if_provider_is_called(*args, **kwargs):
+        raise AssertionError("Google Search recommendations should not call external providers")
+
+    monkeypatch.setattr(recommendation_service, "_llm_recommendations", fail_if_provider_is_called)
+    monkeypatch.setattr(recommendation_service, "_youtube_search", fail_if_provider_is_called)
+
+    results = recommendation_service.get_recommendations(
+        "Graph Search",
+        resource_types=["google"],
+        count=4,
+    )
+
+    assert results == [{
+        "type": "google",
+        "title": "Search Google for Graph Search",
+        "url": "https://www.google.com/search?q=Graph+Search",
+        "platform": "Google",
+        "description": "Open live Google search results for this study topic.",
+        "why": "Live search results; no API key is required.",
+    }]
+
+
+def test_book_recommendation_returns_ndli_search_link_without_provider_calls(monkeypatch):
+    def fail_if_provider_is_called(*args, **kwargs):
+        raise AssertionError("NDLI book search should not call external providers")
+
+    monkeypatch.setattr(recommendation_service, "_llm_recommendations", fail_if_provider_is_called)
+    monkeypatch.setattr(recommendation_service, "_youtube_search", fail_if_provider_is_called)
+
+    results = recommendation_service.get_recommendations(
+        "Graph Search",
+        resource_types=["book"],
+        count=4,
+    )
+
+    assert results == [{
+        "type": "book",
+        "title": "Search NDLI for books about Graph Search",
+        "url": "https://ndl.iitkgp.ac.in/he_search?key=Graph+Search",
+        "platform": "NDLI",
+        "description": "Open live NDLI search results for this study topic.",
+        "why": "Live search results; no API key is required.",
+    }]
+
+
+def test_course_recommendation_returns_classcentral_search_link_without_provider_calls(monkeypatch):
+    def fail_if_provider_is_called(*args, **kwargs):
+        raise AssertionError("Class Central course search should not call external providers")
+
+    monkeypatch.setattr(recommendation_service, "_llm_recommendations", fail_if_provider_is_called)
+    monkeypatch.setattr(recommendation_service, "_youtube_search", fail_if_provider_is_called)
+
+    results = recommendation_service.get_recommendations(
+        "Graph Search",
+        resource_types=["course"],
+        count=4,
+    )
+
+    assert results == [{
+        "type": "course",
+        "title": "Search Class Central for courses about Graph Search",
+        "url": "https://www.classcentral.com/search?q=Graph+Search",
+        "platform": "Class Central",
+        "description": "Open live Class Central search results for this study topic.",
+        "why": "Live search results; no API key is required.",
+    }]
+
+
 def test_rag_without_llm_returns_retrieved_passages(monkeypatch):
     class Resource:
         title = "Search Notes"
@@ -69,7 +189,7 @@ def test_rag_without_llm_returns_retrieved_passages(monkeypatch):
 
     monkeypatch.setattr(
         rag_service,
-        "retrieve_relevant_chunks",
+        "retrieve_relevant_file_chunks",
         lambda *args, **kwargs: [(Chunk(), 0.9)],
     )
     monkeypatch.setattr(
@@ -162,6 +282,12 @@ def test_study_hub_end_to_end_without_ai_keys(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(recommendation_service, "_llm_recommendations", lambda *args, **kwargs: [])
     monkeypatch.setattr(recommendation_service.settings, "YOUTUBE_API_KEY", "")
+    monkeypatch.setattr(hybrid_search_service, "get_embedding", lambda *args, **kwargs: None)
+
+    def fail_if_web_search_is_called(*args, **kwargs):
+        raise AssertionError("web search must stay disabled")
+
+    monkeypatch.setattr(rag_service, "web_search", fail_if_web_search_is_called)
 
     from app.api.v1.study_hub import router
 
@@ -206,19 +332,84 @@ def test_study_hub_end_to_end_without_ai_keys(monkeypatch, tmp_path):
             assert resource["processing_status"] == "completed"
 
             resource_id = resource["id"]
+            inline_file = client.get(f"/api/v1/study/resources/{resource_id}/file")
+            assert inline_file.status_code == 200
+            assert inline_file.content == file_bytes.getvalue()
+            assert inline_file.headers["content-disposition"].startswith("inline;")
+
+            download_file = client.get(
+                f"/api/v1/study/resources/{resource_id}/file",
+                params={"download": "true"},
+            )
+            assert download_file.status_code == 200
+            assert download_file.content == file_bytes.getvalue()
+            assert download_file.headers["content-disposition"].startswith("attachment;")
+
+            other_user = User(
+                id=uuid4(),
+                email="other-study-hub-test@example.invalid",
+                hashed_password="test-hash",
+                full_name="Other Study Hub Test",
+            )
+            db.add(other_user)
+            db.commit()
+            app.dependency_overrides[get_current_user] = lambda: other_user
+            denied_file = client.get(f"/api/v1/study/resources/{resource_id}/file")
+            assert denied_file.status_code == 404
+            app.dependency_overrides[get_current_user] = lambda: user
+
             detail = client.get(f"/api/v1/study/resources/{resource_id}").json()
             assert detail["chunk_count"] > 0
 
             search = client.post(
                 "/api/v1/study/rag/search",
                 json={
-                    "question": "What does breadth first search explore?",
+                    "question": "breadth first search",
                     "resource_id": resource_id,
-                    "include_web": False,
+                    "include_web": True,
                 },
             )
             assert search.status_code == 200
-            assert search.json()["sources"]
+            search_result = search.json()
+            assert len(search_result["files"]) == 1
+            assert search_result["files"][0]["id"] == resource_id
+            assert search_result["files"][0]["title"] == "Study Notes"
+            assert "breadth" in search_result["files"][0]["snippet"].lower()
+            assert search_result["files"][0]["highlights"]
+            assert search_result["facets"]["filetypes"] == [{"value": "docx", "count": 1}]
+
+            tagged_search = client.post(
+                "/api/v1/study/rag/search",
+                json={
+                    "question": "breadth tag:computer-science",
+                    "resource_id": resource_id,
+                },
+            )
+            assert tagged_search.status_code == 200
+            assert tagged_search.json()["files"][0]["id"] == resource_id
+
+            suggestion = client.get(
+                "/api/v1/study/rag/suggestions",
+                params={"prefix": "bread", "resource_id": resource_id},
+            )
+            assert suggestion.status_code == 200
+            assert "breadth" in suggestion.json()["suggestions"]
+
+            accessed = client.post(f"/api/v1/study/resources/{resource_id}/access")
+            assert accessed.status_code == 200
+            assert accessed.json()["access_count"] == 1
+            reranked = client.post(
+                "/api/v1/study/rag/search",
+                json={"question": "breadth first search", "resource_id": resource_id},
+            )
+            assert reranked.status_code == 200
+            assert reranked.json()["files"][0]["score"] > search_result["files"][0]["score"]
+
+            invalid_filter = client.post(
+                "/api/v1/study/rag/search",
+                json={"question": "graph after:01-31-2026"},
+            )
+            assert invalid_filter.status_code == 400
 
             summary = client.post(f"/api/v1/study/resources/{resource_id}/summary")
             assert summary.status_code == 200

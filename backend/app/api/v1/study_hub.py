@@ -7,13 +7,18 @@ Study Hub API — matches the patterns of coding.py / career.py:
 """
 
 import os
+import hashlib
 import logging
+import mimetypes
+import re
 from pathlib import PureWindowsPath
 from pathlib import PurePosixPath
 import uuid
+from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from typing import Literal
@@ -27,14 +32,20 @@ from app.models.flashcard import Flashcard, FlashcardProgress
 from app.models.quiz import Quiz, QuizAttempt
 
 from app.services.document_processor import extract_text, split_into_chunks, parse_page_number
-from app.services.rag_service import embed_chunks, generate_rag_answer
+from app.services.rag_service import embed_chunks
+from app.services.hybrid_search_service import search_user_files, suggest_user_files
 from app.services.study_tools_service import generate_summary, generate_flashcards, generate_quiz
 from app.services.recommendation_service import get_recommendations
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-ALLOWED_TYPES = {"pdf", "docx", "pptx", "png", "jpg", "jpeg", "bmp", "tiff", "tif", "webp", "gif"}
+ALLOWED_TYPES = {
+    "pdf", "docx", "pptx", "png", "jpg", "jpeg", "bmp", "tiff", "tif", "webp", "gif",
+    "txt", "md", "json", "csv", "log", "xml", "html", "css", "sql", "yaml", "yml",
+    "toml", "ini", "py", "js", "jsx", "ts", "tsx", "java", "c", "h", "cpp", "hpp",
+    "cs", "go", "rs", "rb", "php", "sh", "bat", "ps1",
+}
 
 
 # ---------------------------------------------------------------------------
@@ -44,7 +55,7 @@ ALLOWED_TYPES = {"pdf", "docx", "pptx", "png", "jpg", "jpeg", "bmp", "tiff", "ti
 class RAGSearchRequest(BaseModel):
     question: str
     resource_id: Optional[str] = None
-    include_web: bool = True
+    limit: int = Field(default=20, ge=1, le=100)
 
 
 class FlashcardGenerateRequest(BaseModel):
@@ -83,6 +94,26 @@ def _resource_dict(resource: LearningResource, chunk_count: int = 0) -> dict:
         "created_at": resource.created_at.isoformat(),
         "chunk_count": chunk_count,
     }
+
+
+def _embedding_context(resource: LearningResource) -> str:
+    parts = [
+        f"Title: {resource.title}",
+        f"File: {os.path.basename(resource.file_path or '')}",
+    ]
+    if resource.subject:
+        parts.append(f"Subject: {resource.subject}")
+    if resource.topic:
+        parts.append(f"Topic: {resource.topic}")
+    return "\n".join(parts)
+
+
+def _file_sha256(file_path: str) -> str:
+    digest = hashlib.sha256()
+    with open(file_path, "rb") as file:
+        for block in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 # ---------------------------------------------------------------------------
@@ -129,6 +160,8 @@ async def upload_resource(
         resource_type=ext,
         file_path=file_path,
         file_size=len(content),
+        content_hash=hashlib.sha256(content).hexdigest(),
+        file_modified_at=datetime.fromtimestamp(os.path.getmtime(file_path)),
         subject=subject or None,
         topic=topic or None,
         processing_status="processing",
@@ -155,7 +188,7 @@ async def upload_resource(
             chunk_objs.append(chunk)
         db.flush()
 
-        embed_chunks(chunk_objs)
+        embed_chunks(chunk_objs, context=_embedding_context(resource))
         resource.processing_status = "completed"
         db.commit()
         db.refresh(resource)
@@ -218,6 +251,55 @@ def get_resource(
     return _resource_dict(resource, chunk_count)
 
 
+@router.get("/resources/{resource_id}/file")
+def get_resource_file(
+    resource_id: str,
+    download: bool = Query(default=False),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    resource = db.query(LearningResource).filter(
+        LearningResource.id == resource_id,
+        LearningResource.user_id == current_user.id,
+        LearningResource.processing_status == "completed",
+    ).first()
+    if not resource or not resource.file_path or not os.path.isfile(resource.file_path):
+        raise HTTPException(status_code=404, detail="File not found")
+
+    safe_title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", resource.title).strip(" .")
+    filename = safe_title or "study-material"
+    extension = f".{resource.resource_type.lstrip('.').lower()}"
+    if not filename.lower().endswith(extension):
+        filename += extension
+
+    return FileResponse(
+        path=resource.file_path,
+        media_type=mimetypes.guess_type(filename)[0] or "application/octet-stream",
+        filename=filename,
+        content_disposition_type="attachment" if download else "inline",
+    )
+
+
+@router.post("/resources/{resource_id}/access")
+def record_resource_access(
+    resource_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    resource = db.query(LearningResource).filter(
+        LearningResource.id == resource_id,
+        LearningResource.user_id == current_user.id,
+        LearningResource.processing_status == "completed",
+    ).first()
+    if not resource:
+        raise HTTPException(status_code=404, detail="Resource not found")
+
+    resource.access_count = (resource.access_count or 0) + 1
+    resource.last_accessed_at = datetime.utcnow()
+    db.commit()
+    return {"access_count": resource.access_count}
+
+
 @router.delete("/resources/{resource_id}")
 def delete_resource(
     resource_id: str,
@@ -254,11 +336,19 @@ def trigger_processing(
     ).first()
     if not resource:
         raise HTTPException(status_code=404, detail="Resource not found")
-
-    resource.processing_status = "processing"
-    db.commit()
+    if not resource.file_path:
+        raise HTTPException(status_code=400, detail="Resource file path is missing")
 
     try:
+        content_hash = _file_sha256(resource.file_path)
+        if resource.processing_status == "completed" and resource.content_hash == content_hash:
+            return {"message": "File is unchanged; existing index kept.", "unchanged": True}
+
+        resource.processing_status = "processing"
+        resource.content_hash = content_hash
+        resource.file_modified_at = datetime.fromtimestamp(os.path.getmtime(resource.file_path))
+        db.commit()
+
         text = extract_text(resource.file_path, resource.resource_type)
         resource.content = text
         db.query(DocumentChunk).filter(DocumentChunk.resource_id == resource.id).delete()
@@ -276,7 +366,7 @@ def trigger_processing(
             db.add(chunk)
             chunk_objs.append(chunk)
         db.flush()
-        embed_chunks(chunk_objs)
+        embed_chunks(chunk_objs, context=_embedding_context(resource))
         resource.processing_status = "completed"
         db.commit()
         return {"message": f"Processing complete. {len(chunk_objs)} chunks created."}
@@ -300,13 +390,33 @@ def rag_search(
     if not request.question.strip():
         raise HTTPException(status_code=400, detail="Question cannot be empty")
 
-    return generate_rag_answer(
-        question=request.question,
-        db=db,
-        user_id=str(current_user.id),
-        resource_id=request.resource_id,
-        include_web=request.include_web,
-    )
+    try:
+        return search_user_files(
+            query_text=request.question,
+            db=db,
+            user_id=str(current_user.id),
+            resource_id=request.resource_id,
+            limit=request.limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/rag/suggestions")
+def rag_search_suggestions(
+    prefix: str = Query(min_length=2, max_length=64),
+    resource_id: Optional[str] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return {
+        "suggestions": suggest_user_files(
+            prefix=prefix,
+            db=db,
+            user_id=str(current_user.id),
+            resource_id=resource_id,
+        )
+    }
 
 
 # ---------------------------------------------------------------------------

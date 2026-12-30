@@ -191,6 +191,18 @@ class ApiService {
     return response.data
   }
 
+  async recordResourceAccess(id: string) {
+    const response = await this.client.post(`/study/resources/${id}/access`)
+    return response.data
+  }
+
+  async getResourceFile(id: string, download = false) {
+    return this.client.get(`/study/resources/${id}/file`, {
+      params: { download },
+      responseType: 'blob',
+    })
+  }
+
   async deleteResource(id: string) {
     const response = await this.client.delete(`/study/resources/${id}`)
     return response.data
@@ -201,11 +213,18 @@ class ApiService {
     return response.data
   }
 
-  async ragSearch(question: string, resourceId?: string, includeWeb = true) {
+  async ragSearch(question: string, resourceId?: string, limit = 20) {
     const response = await this.client.post('/study/rag/search', {
       question,
       resource_id: resourceId || null,
-      include_web: includeWeb,
+      limit,
+    })
+    return response.data
+  }
+
+  async ragSearchSuggestions(prefix: string, resourceId?: string) {
+    const response = await this.client.get('/study/rag/suggestions', {
+      params: { prefix, resource_id: resourceId || undefined },
     })
     return response.data
   }
