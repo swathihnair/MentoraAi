@@ -203,6 +203,11 @@ class ApiService {
     })
   }
 
+  async getResourcePreview(id: string) {
+    const response = await this.client.get(`/study/resources/${id}/preview`)
+    return response.data
+  }
+
   async deleteResource(id: string) {
     const response = await this.client.delete(`/study/resources/${id}`)
     return response.data
@@ -256,6 +261,13 @@ class ApiService {
 
   async listQuizzes(resourceId: string) {
     const response = await this.client.get(`/study/resources/${resourceId}/quizzes`)
+    return response.data
+  }
+
+  async getAdaptiveDashboard(resourceId: string) {
+    const response = await this.client.get('/study/adaptive/dashboard', {
+      params: { resource_id: resourceId },
+    })
     return response.data
   }
 

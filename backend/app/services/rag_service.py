@@ -702,7 +702,7 @@ def _format_web_passages(results: List[dict]) -> str:
 # LLM caller (Groq → OpenAI → Anthropic → fallback)
 # ---------------------------------------------------------------------------
 
-def _call_llm(system: str, user: str) -> str:
+def _call_llm(system: str, user: str, temperature: float = 0.3, max_tokens: int = 1500) -> str:
     if settings.GROQ_API_KEY:
         try:
             from openai import OpenAI
@@ -710,8 +710,8 @@ def _call_llm(system: str, user: str) -> str:
             response = client.chat.completions.create(
                 model="llama-3.3-70b-versatile",
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                temperature=0.3,
-                max_tokens=1500,
+                temperature=temperature,
+                max_tokens=max_tokens,
             )
             return response.choices[0].message.content.strip()
         except Exception as e:
@@ -724,8 +724,8 @@ def _call_llm(system: str, user: str) -> str:
             response = client.chat.completions.create(
                 model="gpt-4o-mini",
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                temperature=0.3,
-                max_tokens=1500,
+                temperature=temperature,
+                max_tokens=max_tokens,
             )
             return response.choices[0].message.content.strip()
         except Exception as e:
@@ -737,7 +737,7 @@ def _call_llm(system: str, user: str) -> str:
             client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
             message = client.messages.create(
                 model="claude-3-haiku-20240307",
-                max_tokens=1500,
+                max_tokens=max_tokens,
                 system=system,
                 messages=[{"role": "user", "content": user}],
             )

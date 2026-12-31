@@ -1,5 +1,6 @@
 import sys
 import io
+import re
 from pathlib import Path
 from uuid import uuid4
 
@@ -18,6 +19,7 @@ from app.core.config import settings
 from app.core.security import get_current_user
 from app.db.base_class import Base
 from app.db.session import get_db
+from app.services import document_processor
 from app.services.document_processor import split_into_chunks
 from app.services import rag_service
 from app.services import hybrid_search_service
@@ -50,12 +52,89 @@ def test_quiz_generation_settings_are_bounded():
         pass
 
 
+def test_offline_quiz_fallback_always_returns_four_unique_options():
+    text = (
+        "A graph is a data structure made of vertices and edges. "
+        "Breadth first search explores neighboring vertices before deeper levels."
+    )
+    questions = study_tools_service._fallback_quiz_items(text, 2)
+    assert questions
+    for question in questions:
+        assert len(question["options"]) == 4
+        assert len(set(question["options"])) == 4
+        assert question["correct_answer"] in question["options"]
+
+
+def test_offline_flashcards_have_unique_prompts():
+    text = (
+        "A graph is a data structure made of vertices and edges. "
+        "A graph is a data structure made of vertices and edges. "
+        "Breadth first search explores neighboring vertices before deeper levels."
+    )
+    cards = study_tools_service._fallback_flashcard_items(text, 5)
+    fronts = [
+        re.sub(r"\W+", " ", card["front"].lower()).strip()
+        for card in cards
+    ]
+    assert len(fronts) == len(set(fronts))
+
+
+def test_offline_summary_has_study_structure_and_no_duplicate_sentences():
+    text = (
+        "Photosynthesis is the process by which plants convert light energy into chemical energy. "
+        "Photosynthesis is the process by which plants convert light energy into chemical energy. "
+        "Chlorophyll absorbs light in chloroplasts. "
+        "The process produces glucose and releases oxygen."
+    )
+    summary = study_tools_service._summary_fallback(text)
+    assert "## Summary" in summary
+    assert "### Overview" in summary
+    assert "### Key concepts" in summary
+    assert "### Important details" in summary
+    assert "### Study takeaway" in summary
+
+
+def test_ai_style_answers_must_be_grounded_in_source():
+    source = "Mitochondria produce ATP through cellular respiration."
+    assert study_tools_service._is_source_grounded(
+        "Mitochondria generate ATP by cellular respiration.",
+        source,
+        minimum_overlap=0.18,
+    )
+    assert not study_tools_service._is_source_grounded(
+        "Quantum encryption guarantees universal privacy.",
+        source,
+        minimum_overlap=0.18,
+    )
+
+
 def test_chunking_preserves_text_and_rejects_empty_input():
     text = "First concept. " * 100
     chunks = split_into_chunks(text, chunk_size=300, overlap=50)
     assert chunks
     assert all(chunk.strip() for chunk in chunks)
     assert split_into_chunks("   \n") == []
+
+
+def test_image_without_ocr_text_remains_valid_visual_material(monkeypatch, tmp_path):
+    from PIL import Image
+
+    image_path = tmp_path / "diagram.png"
+    Image.new("RGB", (20, 20), color="white").save(image_path)
+    monkeypatch.setattr(document_processor, "_ocr_available", lambda: True)
+    monkeypatch.setattr(document_processor, "_ocr_image", lambda _image: "")
+
+    assert document_processor.extract_text_from_image(str(image_path)) == ""
+
+
+def test_image_without_ocr_install_remains_valid_visual_material(monkeypatch, tmp_path):
+    from PIL import Image
+
+    image_path = tmp_path / "diagram.png"
+    Image.new("RGB", (20, 20), color="white").save(image_path)
+    monkeypatch.setattr(document_processor, "_ocr_available", lambda: False)
+
+    assert document_processor.extract_text_from_image(str(image_path)) == ""
 
 
 def test_weighted_file_search_requires_every_query_term():

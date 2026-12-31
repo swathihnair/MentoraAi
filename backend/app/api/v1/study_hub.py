@@ -92,6 +92,7 @@ def _resource_dict(resource: LearningResource, chunk_count: int = 0) -> dict:
         "error_message": resource.error_message,
         "summary": resource.summary,
         "created_at": resource.created_at.isoformat(),
+        "file_modified_at": resource.file_modified_at.isoformat() if resource.file_modified_at else None,
         "chunk_count": chunk_count,
     }
 
@@ -190,6 +191,7 @@ async def upload_resource(
 
         embed_chunks(chunk_objs, context=_embedding_context(resource))
         resource.processing_status = "completed"
+        resource.error_message = None
         db.commit()
         db.refresh(resource)
         logger.info(f"Resource {resource.id} processed: {len(chunk_objs)} chunks.")
@@ -206,7 +208,16 @@ async def upload_resource(
         "resource_type": resource.resource_type,
         "file_size": resource.file_size,
         "processing_status": resource.processing_status,
-        "message": "File uploaded and processed." if resource.processing_status == "completed" else f"Processing failed: {resource.error_message}",
+        "message": (
+            "File uploaded and processed."
+            if resource.processing_status == "completed" and (
+                (resource.content or "").strip()
+                or ext not in {"png", "jpg", "jpeg", "bmp", "tiff", "tif", "webp", "gif"}
+            )
+            else "Image uploaded for in-app viewing; no readable text was detected."
+            if resource.processing_status == "completed" and ext in {"png", "jpg", "jpeg", "bmp", "tiff", "tif", "webp", "gif"}
+            else f"Processing failed: {resource.error_message}"
+        ),
     }
 
 
@@ -278,6 +289,29 @@ def get_resource_file(
         filename=filename,
         content_disposition_type="attachment" if download else "inline",
     )
+
+
+@router.get("/resources/{resource_id}/preview")
+def preview_resource_text(
+    resource_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    resource = db.query(LearningResource).filter(
+        LearningResource.id == resource_id,
+        LearningResource.user_id == current_user.id,
+        LearningResource.processing_status == "completed",
+    ).first()
+    if not resource:
+        raise HTTPException(status_code=404, detail="Material not found")
+    if not resource.content or not resource.content.strip():
+        raise HTTPException(status_code=422, detail="No readable text is available for this material")
+
+    return {
+        "title": resource.title,
+        "resource_type": resource.resource_type,
+        "content": resource.content,
+    }
 
 
 @router.post("/resources/{resource_id}/access")
@@ -368,6 +402,7 @@ def trigger_processing(
         db.flush()
         embed_chunks(chunk_objs, context=_embedding_context(resource))
         resource.processing_status = "completed"
+        resource.error_message = None
         db.commit()
         return {"message": f"Processing complete. {len(chunk_objs)} chunks created."}
     except Exception as e:
@@ -577,6 +612,135 @@ def create_quiz(
             for q in quiz.questions
         ],
         "created_at": quiz.created_at.isoformat(),
+    }
+
+
+@router.get("/adaptive/dashboard")
+def get_adaptive_dashboard(
+    resource_id: str = Query(..., description="Learning resource selected for adaptive learning"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    now = datetime.utcnow()
+    resource = db.query(LearningResource).filter(
+        LearningResource.id == resource_id,
+        LearningResource.user_id == current_user.id,
+        LearningResource.processing_status == "completed",
+    ).first()
+    if not resource:
+        raise HTTPException(status_code=404, detail="Selected material not found")
+
+    resources = [resource]
+
+    topics = []
+    for resource in resources:
+        flashcards = db.query(Flashcard).filter(
+            Flashcard.resource_id == resource.id,
+            Flashcard.user_id == current_user.id,
+        ).all()
+
+        card_reviews = 0
+        card_correct = 0
+        due_cards = 0
+        for flashcard in flashcards:
+            progress = flashcard.progress
+            if progress:
+                card_reviews += progress.times_reviewed or 0
+                card_correct += progress.times_correct or 0
+                if progress.next_review and progress.next_review <= now:
+                    due_cards += 1
+
+        card_accuracy = (
+            round(card_correct / card_reviews * 100, 1)
+            if card_reviews > 0 else None
+        )
+
+        quizzes = db.query(Quiz).filter(
+            Quiz.resource_id == resource.id,
+            Quiz.user_id == current_user.id,
+        ).all()
+        quiz_attempts = []
+        for quiz in quizzes:
+            quiz_attempts.extend(
+                db.query(QuizAttempt).filter(
+                    QuizAttempt.quiz_id == quiz.id,
+                    QuizAttempt.user_id == current_user.id,
+                ).all()
+            )
+
+        quiz_scores = [attempt.percentage for attempt in quiz_attempts if attempt.percentage is not None]
+        quiz_average = round(sum(quiz_scores) / len(quiz_scores), 1) if quiz_scores else None
+
+        if card_accuracy is not None and quiz_average is not None:
+            overall_accuracy = round(card_accuracy * 0.45 + quiz_average * 0.55, 1)
+        else:
+            overall_accuracy = card_accuracy if card_accuracy is not None else quiz_average
+
+        evidence_count = (1 if card_reviews > 0 else 0) + len(quiz_attempts)
+        if overall_accuracy is not None and overall_accuracy < 70:
+            status = "weak"
+        elif overall_accuracy is not None and overall_accuracy >= 85 and evidence_count >= 2:
+            status = "mastered"
+        elif overall_accuracy is not None:
+            status = "learning"
+        else:
+            status = "learning"
+
+        if status == "weak":
+            action_type = "quiz" if due_cards == 0 else "cards"
+            action_label = "Take focused quiz" if action_type == "quiz" else f"Review {due_cards} due cards"
+        elif status == "mastered":
+            action_type = "quiz"
+            action_label = "Quick knowledge check"
+        elif due_cards > 0:
+            action_type = "cards"
+            action_label = f"Review {due_cards} due cards"
+        elif len(flashcards) > 0:
+            action_type = "cards"
+            action_label = "Start a flashcard review"
+        else:
+            action_type = "quiz"
+            action_label = "Take a quiz"
+
+        topics.append({
+            "resource_id": str(resource.id),
+            "title": resource.topic or resource.subject or resource.title,
+            "resource_title": resource.title,
+            "status": status,
+            "overall_accuracy": overall_accuracy,
+            "card_accuracy": card_accuracy,
+            "quiz_average": quiz_average,
+            "flashcard_count": len(flashcards),
+            "due_cards": due_cards,
+            "quiz_attempts": len(quiz_attempts),
+            "recommendation": {
+                "type": action_type,
+                "label": action_label,
+            },
+        })
+
+    status_order = {"weak": 0, "learning": 1, "mastered": 2}
+    topics.sort(key=lambda item: (
+        status_order[item["status"]],
+        -(item["overall_accuracy"] if item["overall_accuracy"] is not None else 50),
+        item["title"].lower(),
+    ))
+
+    weak = [item for item in topics if item["status"] == "weak"]
+    learning = [item for item in topics if item["status"] == "learning"]
+    mastered = [item for item in topics if item["status"] == "mastered"]
+
+    return {
+        "summary": {
+            "total_topics": len(topics),
+            "mastered": len(mastered),
+            "learning": len(learning),
+            "weak": len(weak),
+            "due_cards": sum(item["due_cards"] for item in topics),
+            "quiz_attempts": sum(item["quiz_attempts"] for item in topics),
+        },
+        "topics": topics,
+        "recommended_next": (weak + learning + mastered)[:5],
     }
 
 

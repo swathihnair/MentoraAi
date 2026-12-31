@@ -281,21 +281,20 @@ def extract_text_from_pptx(file_path: str) -> str:
 # ---------------------------------------------------------------------------
 
 def extract_text_from_image(file_path: str) -> str:
-    """Extract text from image file using OCR."""
-    if not _ocr_available():
-        raise RuntimeError(
-            "Tesseract OCR is not installed. Install it from: "
-            "https://github.com/UB-Mannheim/tesseract/wiki"
-        )
+    """Extract searchable text from an image; images without OCR remain viewable."""
     try:
         from PIL import Image
         img = Image.open(file_path)
         # Convert to RGB if needed
         if img.mode not in ("RGB", "L"):
             img = img.convert("RGB")
+        if not _ocr_available():
+            logger.info("OCR is unavailable; image will be stored as a visual-only resource.")
+            return ""
         text = _ocr_image(img)
         if not text:
-            raise RuntimeError("No text detected in image")
+            logger.info("No readable text detected; image will be stored as a visual-only resource.")
+            return ""
         return f"[Image: {os.path.basename(file_path)}]\n{text}"
     except RuntimeError:
         raise
